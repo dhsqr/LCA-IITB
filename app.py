@@ -4,7 +4,7 @@ Run locally offline with:
     streamlit run app.py
 
 Implements all six views required by GreenAutoIndia_Code_Specification.pdf
-plus two contest-winning Round 2 modules:
+plus Policy & Target Studio:
   1. Vehicle comparison (stacked lifecycle bars, t/g-per-km toggle, dynamic grid, MC P50 CI, optional component & air-quality panels)
   2. Scenario lab (live Params incl. Grid/Solar & Local-vs-Imported Battery levers, Tornado, CRN P(EV<ICE) & Spearman attribution)
   3. State map (18-state offline rankings + automatic offline GeoJSON choropleth with explicit dark-red 'Never Breaks Even' category)
@@ -12,7 +12,6 @@ plus two contest-winning Round 2 modules:
   5. Data explorer (provenance table with secondary numeric audit columns, Static vs Dynamic Slide 12 validation, Mass Balance, Live CSV Sandbox)
   6. Export (one-click CSV downloads, Competition Rule 6 Disclosure CSV/MD & GLAD/ILCD JSON-LD)
   7. Policy & target studio (Inverse Decarbonization Target Solver + MHI PM E-DRIVE Carbon-Abatement ROI Allocator)
-  8. Docs, case study & roadmap (in-app viewer for Methodology, Case Study, Scalability Roadmap, R1->R2 Evolution & Rule 6)
 """
 
 from __future__ import annotations
@@ -2762,41 +2761,6 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
         st.dataframe(pm_df, width="stretch", hide_index=True)
 
 
-def render_view_8_docs_roadmap() -> None:
-    st.header("8. Official Round 2 Deliverables: Methodology, Case Study & Roadmap")
-    st.caption(
-        "Built-in 100% offline viewer for the three official written Round 2 deliverables, "
-        "mandatory Round 1 → Round 2 Evolution Walkthrough, and Competition Rule 6 Disclosures."
-    )
-
-    t_meth, t_case, t_road, t_r6 = st.tabs(
-        [
-            "Methodology (ISO 14040/44)",
-            "Demonstration Case Study",
-            "Scalability Roadmap & R1→R2 Evolution",
-            "Competition Rule 6 Disclosure",
-        ]
-    )
-
-    def _render_md_file(filename: str) -> None:
-        fp = PROJECT_DIR / filename
-        if fp.exists():
-            st.markdown(fp.read_text(encoding="utf-8"))
-        else:
-            st.warning(f"Document `{filename}` not found in `{PROJECT_DIR}`.")
-
-    with t_meth:
-        _render_md_file("METHODOLOGY.md")
-    with t_case:
-        _render_md_file("CASE_STUDY.md")
-    with t_road:
-        _render_md_file("SCALABILITY_ROADMAP.md")
-    with t_r6:
-        r6_df = _build_rule6_disclosure_df()
-        st.markdown(_build_rule6_disclosure_md(r6_df))
-        st.dataframe(r6_df, width="stretch", hide_index=True)
-
-
 def main() -> None:
     _configure_page()
     st.sidebar.title("🌿 Green Auto India")
@@ -2812,7 +2776,6 @@ def main() -> None:
 
     db_path_str = str(db_path)
     db = load_cached_db(db_path_str)
-    summary = build_db.compute_summary_counts(db)
 
     view = st.sidebar.radio(
         "Navigate Views",
@@ -2824,21 +2787,10 @@ def main() -> None:
             "5. Data explorer",
             "6. Export",
             "7. Policy & target studio",
-            "8. Docs, case study & roadmap",
         ],
     )
 
     st.sidebar.divider()
-    st.sidebar.markdown(
-        f"**Database Snapshot (Slide 3)**\n"
-        f"- LCI inventory rows: **{summary['lci_inventory_rows']}**\n"
-        f"- Slide 12 benchmarks: **{summary['benchmarks']}**\n"
-        f"- Materials & processes: **{summary['materials_and_processes']}**\n"
-        f"- Vehicles (ICE/HEV/EV): **{summary['vehicles']}**\n"
-        f"- Grid states / total: **{summary['grid_states']} / {summary['grid_total']}**\n"
-        f"- Open sources: **{summary['sources']}**\n"
-        f"- Flagged (synthetic/Q≤2): **{summary['flagged_low_quality_or_synthetic']}**"
-    )
     st.sidebar.caption("100% local offline execution • Open data only (zero ecoinvent)")
 
     if view == "1. Vehicle comparison":
@@ -2855,8 +2807,6 @@ def main() -> None:
         render_view_6_export(db, db_path_str)
     elif view == "7. Policy & target studio":
         render_view_7_policy_studio(db)
-    elif view == "8. Docs, case study & roadmap":
-        render_view_8_docs_roadmap()
 
 
 if __name__ == "__main__":
