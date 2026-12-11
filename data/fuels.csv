@@ -1,0 +1,5 @@
+fuel_id,fuel_name,ttw_value,wtt_value,value,unit,year,geography,source_id,quality,type,notes
+petrol,Indian Retail Petrol (BS-VI WTW),2.31,0.55,2.86,kg CO2e/L,2022,India,ICCT_INDIA_PV_2021,4,adapted,Well-to-Wheel petrol factor: 2.31 kg TTW combustion + 0.55 kg WTT crude extraction and Indian refining
+diesel,Indian Retail Diesel (BS-VI WTW),2.68,0.56,3.24,kg CO2e/L,2022,India,ICCT_INDIA_PV_2021,4,adapted,Well-to-Wheel diesel factor: 2.68 kg TTW combustion + 0.56 kg WTT crude extraction and Indian refining
+e20_petrol,Indian E20 Petrol Blend (20% Ethanol WTW),1.85,0.68,2.53,kg CO2e/L,2024,India,ITF_INDIA_LCA_2022,3,adapted,Well-to-Wheel E20 blend: 20% ethanol cuts fossil tailpipe CO2 ~20% while adding Indian agricultural/distillation WTT; aligned with national E20 mandate
+cng,Indian Retail CNG (BS-VI WTW),2.75,0.45,3.20,kg CO2e/kg,2022,India,ICCT_INDIA_PV_2021,3,adapted,Well-to-Wheel compressed natural gas per kg fuel (for kg/100km CNG vehicle models): 2.75 kg TTW + 0.45 kg upstream extraction/compression WTT

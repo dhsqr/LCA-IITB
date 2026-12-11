@@ -1,0 +1,56 @@
+vehicle_id,material_id,value,unit,year,geography,source_id,quality,type,notes,component
+petrol_car_in,steel,640.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Body-in-white chassis and steel powertrain components for Indian petrol hatchback,Body-in-White
+petrol_car_in,aluminium,95.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Engine block cylinder head wheels and cast aluminium parts,Powertrain
+petrol_car_in,copper,22.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Wiring harness alternator and starter copper,Electronics
+petrol_car_in,plastics,140.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Bumpers dashboard interior trim and under-hood polymers,Interior & Misc
+petrol_car_in,rubber,55.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Five tyres belts hoses and seals,Tyres & Rubber
+petrol_car_in,glass,38.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Windshield rear and side glazing,Glazing
+petrol_car_in,electronics,25.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,ECU infotainment sensors and control electronics mass estimate,Electronics
+petrol_car_in,fluids_misc,30.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Engine oil coolant transmission fluid coatings and misc.,Interior & Misc
+petrol_suv_in,steel,735.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Compact SUV body-in-white chassis and steel drivetrain components,Body-in-White
+petrol_suv_in,aluminium,110.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Petrol SUV engine block cylinder head alloy wheels and cast aluminium parts,Powertrain
+petrol_suv_in,copper,24.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Compact SUV wiring harness alternator and starter copper,Electronics
+petrol_suv_in,plastics,155.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Bumpers cladding dashboard interior trim and under-hood polymers,Interior & Misc
+petrol_suv_in,rubber,62.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Five compact SUV tyres belts hoses and suspension mounts,Tyres & Rubber
+petrol_suv_in,glass,40.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Compact SUV safety glazing,Glazing
+petrol_suv_in,electronics,28.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,ECU infotainment ADAS/safety sensors and control modules,Electronics
+petrol_suv_in,fluids_misc,34.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Engine oil coolant transmission fluid coatings and misc.,Interior & Misc
+hev_car_in,steel,745.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Reinforced compact SUV body-in-white chassis and hybrid drivetrain steel (excludes traction battery),Body-in-White
+hev_car_in,aluminium,130.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Atkinson-cycle petrol engine e-CVT transaxle housing and alloy wheels,Powertrain
+hev_car_in,copper,42.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Hybrid motor-generator windings HV harnesses and busbars,Powertrain
+hev_car_in,plastics,155.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Interior trim bumpers cladding and underbody aero panels,Interior & Misc
+hev_car_in,rubber,62.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Five low-rolling-resistance SUV tyres belts seals and mounts,Tyres & Rubber
+hev_car_in,glass,40.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Compact SUV safety glazing,Glazing
+hev_car_in,electronics,42.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Hybrid power control unit inverter DC-DC converter BMS and ECU electronics,Electronics
+hev_car_in,fluids_misc,34.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Engine oil e-CVT fluid inverter coolant brake fluid and coatings,Interior & Misc
+diesel_car_in,steel,755.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Heavier chassis body-in-white and diesel drivetrain steel,Body-in-White
+diesel_car_in,aluminium,115.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Diesel engine housing turbocharger and cast aluminium components,Powertrain
+diesel_car_in,copper,26.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Electrical harness and alternator copper,Electronics
+diesel_car_in,plastics,155.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Interior exterior trim and fuel/intake polymers,Interior & Misc
+diesel_car_in,rubber,62.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Larger SUV tyres hoses and mounts,Tyres & Rubber
+diesel_car_in,glass,40.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Automotive safety glazing,Glazing
+diesel_car_in,electronics,30.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Engine control DPF/SCR after-treatment sensors and electronics,Electronics
+diesel_car_in,fluids_misc,37.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Lubricants coolant AdBlue/DEF system fluids and coatings,Interior & Misc
+ev_car_in,steel,595.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Reinforced EV glider chassis and body-in-white (excludes traction battery pack),Body-in-White
+ev_car_in,aluminium,115.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Motor housing lightweight subframes and wheels (excludes battery pack),Powertrain
+ev_car_in,copper,52.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Electric traction motor windings high-voltage cables and busbars,Powertrain
+ev_car_in,plastics,130.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Interior exterior trim and aerodynamic underbody panels,Interior & Misc
+ev_car_in,rubber,55.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Low-rolling-resistance EV tyres seals and mounts,Tyres & Rubber
+ev_car_in,glass,38.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Automotive safety glazing,Glazing
+ev_car_in,electronics,35.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Inverter onboard charger DC-DC converter and BMS electronics,Electronics
+ev_car_in,fluids_misc,10.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Thermal coolant brake fluid reducer oil and coatings,Interior & Misc
+petrol_2w_in,steel,56.0,kg,2023,India,ICCT_INDIA_2W_2023,4,adapted,Tubular frame engine steel forks and exhaust for 110cc scooter,Chassis
+petrol_2w_in,aluminium,18.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Die-cast engine crankcase cylinder and wheels,Powertrain
+petrol_2w_in,copper,3.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Stator magneto and scooter wiring harness,Electronics
+petrol_2w_in,plastics,16.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Body fairings seat base and utility box polymers,Interior & Misc
+petrol_2w_in,rubber,9.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Two tyres tubes drive belt and grips,Tyres & Rubber
+petrol_2w_in,glass,1.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Headlamp and mirror glass,Glazing
+petrol_2w_in,electronics,2.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,ECU ignition lighting and instrument cluster,Electronics
+petrol_2w_in,fluids_misc,2.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Engine oil gear oil and coatings,Interior & Misc
+ev_2w_in,steel,42.0,kg,2023,India,ICCT_INDIA_2W_2023,4,adapted,Electric scooter chassis frame suspension and fasteners (excludes battery pack),Chassis
+ev_2w_in,aluminium,14.0,kg,2023,India,TIFAC_LCA_STEEL_AL,4,adapted,Hub/mid-drive motor casing swingarm and alloy wheels,Powertrain
+ev_2w_in,copper,5.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,BLDC/PMSM motor windings and HV harness,Powertrain
+ev_2w_in,plastics,13.0,kg,2023,India,CEEW_AUTO_2023,3,adapted,Body panels seat pan and storage compartment,Interior & Misc
+ev_2w_in,rubber,8.0,kg,2023,India,CEEW_AUTO_2023,4,adapted,Two tyres belt and rubber mounts,Tyres & Rubber
+ev_2w_in,glass,1.0,kg,2022,India,ITF_INDIA_LCA_2022,3,adapted,Mirrors and headlamp lens,Glazing
+ev_2w_in,electronics,3.0,kg,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Motor controller DC-DC converter dashboard and telematics,Electronics

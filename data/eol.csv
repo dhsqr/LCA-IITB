@@ -1,0 +1,11 @@
+material_id,recycling_credit_factor,value,unit,year,geography,source_id,quality,type,notes
+steel,1.50,0.70,fraction,2025,India,CPCB_ELV_2025,4,adapted,"Baseline Indian ELV steel recovery (informal + RVSF); MoEFCC ELV Rules 2025 mandate formal steel EPR targets of 8% (FY25-30), 13% (FY30-35), 18% (FY35-36+) vs 20-yr look-back"
+green_steel,0.35,0.70,fraction,2025,India,CPCB_ELV_2025,3,adapted,Lower avoided-burden credit when primary steel baseline is already low-carbon green steel
+aluminium,9.50,0.75,fraction,2025,India,CPCB_ELV_2025,4,adapted,High scrap aluminium recovery in Indian dismantling hubs avoiding coal-intensive primary smelting
+copper,3.00,0.75,fraction,2025,India,CPCB_ELV_2025,3,adapted,High economic value drives strong copper harness and motor winding recovery
+plastics,1.40,0.15,fraction,2025,India,CPCB_ELV_2025,3,adapted,Low formal polymer separation in current Indian ELV dismantling
+rubber,0.80,0.25,fraction,2025,India,CPCB_ELV_2025,3,adapted,Partial tyre retreading and crumb rubber recycling under Indian EPR rules
+glass,0.45,0.10,fraction,2025,India,CPCB_ELV_2025,3,adapted,Limited laminated automotive glass cullet recovery in India
+electronics,4.00,0.20,fraction,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Synthetic estimate for formal e-waste metal recovery from automotive electronics
+fluids_misc,0.50,0.05,fraction,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Synthetic placeholder for used lubricant re-refining recovery share
+battery_pack,2.20,0.25,fraction,2025,India,CPCB_BWM_2022,2,adapted,Nascent Indian Li-ion hydrometallurgical recovery (~25% current baseline; CPCB Battery Waste Management Rules 2022 mandate scaling toward 90% dry-weight collection by FY26-27)

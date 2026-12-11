@@ -1,0 +1,10 @@
+material_id,material_name,category,value,unit,year,geography,source_id,quality,type,notes
+steel,Conventional Indian Automotive Steel,metal,2.55,kg CO2e/kg,2024,India,WORLDSTEEL_INDIA_2024,4,adapted,Indian BF-BOF and coal-based DRI-EAF crude steel sector average (~2.55 tCO2e/tfs per Ministry of Steel / worldsteel)
+green_steel,Green Steel (5-Star H2-DRI / RE-EAF Pathway),metal,0.70,kg CO2e/kg,2024,India,MOS_GREEN_STEEL_2024,3,adapted,Low-carbon H2-DRI/RE-EAF steel aligned with MoS Green Steel Taxonomy G.S.R. 763(E) (<1.6 tCO2e/tfs 5-Star tier; <2.0 4-Star; <2.2 3-Star)
+aluminium,Indian Automotive Aluminium (Primary-Secondary Mix),metal,11.50,kg CO2e/kg,2021,India,TIFAC_LCA_STEEL_AL,4,adapted,Coal-captive Indian primary smelting (~16 kg) blended with ~35% secondary scrap (~0.6 kg) per TIFAC/CEEW
+copper,Automotive Copper (Harnesses & Windings),metal,4.20,kg CO2e/kg,2023,India-adapted,CEEW_AUTO_2023,3,adapted,Refined copper cathode and wire drawing adapted for Indian energy intensity
+plastics,Automotive Polymers & Plastics (PP/ABS/PU),polymer,3.30,kg CO2e/kg,2023,India-adapted,CEEW_AUTO_2023,3,adapted,Injection-molded automotive grade polymers adapted for Indian petrochemical electricity mix
+rubber,Tyres & Automotive Elastomers,elastomer,3.10,kg CO2e/kg,2023,India,CEEW_AUTO_2023,3,adapted,Indian automotive tyre and elastomer compound cradle-to-gate factor
+glass,Automotive Tempered & Laminated Glass,mineral,1.35,kg CO2e/kg,2022,India-adapted,ITF_INDIA_LCA_2022,3,adapted,Float and tempered automotive glazing adapted from ITF India transport LCA
+electronics,Automotive Electronics & Power Control Modules,electronics,18.00,kg CO2e/kg,2026,Global-adapted-India,TEAM_ESTIMATE_2026,2,synthetic,Synthetic engineering estimate for PCBs/inverters/sensors due to lack of primary Indian electronics LCI
+fluids_misc,Coolants Lubricants Coatings & Misc.,other,2.40,kg CO2e/kg,2026,India-adapted,TEAM_ESTIMATE_2026,2,synthetic,Synthetic placeholder for non-structural fluids sealants and minor components

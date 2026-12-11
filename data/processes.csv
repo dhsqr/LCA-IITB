@@ -1,0 +1,8 @@
+process_id,process_name,basis,applies_to_powertrain,applies_to_class,value,unit,year,geography,source_id,quality,type,notes
+casting,Metal Casting & Forming,per_kg_bom,all,all,0.28,kg CO2e/kg,2023,India,ASI_MOSPI_2023,3,adapted,Foundry and casting energy intensity normalized per kg glider BOM from ASI motor vehicle data
+stamping,Press Shop Stamping,per_kg_bom,all,all,0.18,kg CO2e/kg,2023,India,ASI_MOSPI_2023,3,adapted,Body panel and chassis press shop forming energy per kg glider BOM
+welding,Body-in-White Welding & Joining,per_kg_bom,all,all,0.16,kg CO2e/kg,2023,India,CEEW_AUTO_2023,3,adapted,Robotic and manual spot/MIG welding energy per kg glider BOM
+painting_4w,Passenger Car Paint Shop (Thermal + Electric),per_vehicle,all,passenger_car,420.0,kg CO2e/vehicle,2023,India,CEEW_AUTO_2023,3,adapted,Curing ovens and paint booth thermal/electric emissions per Indian passenger car
+painting_2w,Two-Wheeler Paint Shop (Thermal + Electric),per_vehicle,all,two_wheeler,55.0,kg CO2e/vehicle,2023,India,CEEW_AUTO_2023,3,adapted,Compact paint booth curing and coating emissions per Indian two-wheeler
+assembly_4w,Passenger Car Final Assembly Electricity,kwh_per_vehicle,all,passenger_car,380.0,kWh/vehicle,2023,India,ASI_MOSPI_2023,4,adapted,Final assembly plant electricity per passenger car derived from ASI sector energy; converted using India Average delivered grid EF
+assembly_2w,Two-Wheeler Final Assembly Electricity,kwh_per_vehicle,all,two_wheeler,50.0,kWh/vehicle,2023,India,ASI_MOSPI_2023,3,adapted,Final assembly plant electricity per two-wheeler derived from ASI sector energy; converted using India Average delivered grid EF

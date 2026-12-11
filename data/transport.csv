@@ -1,0 +1,6 @@
+mode_id,mode_name,stage_role,default_distance_km,share,value,unit,year,geography,source_id,quality,type,notes
+road_inbound,Heavy-Duty Road Freight (Inbound Materials),inbound_materials,650.0,0.65,0.095,kg CO2e/tonne-km,2015,India,INDIA_GHG_2015,4,primary,India GHG Program heavy commercial truck freight factor for raw materials and component delivery
+rail_inbound,Indian Railways Freight (Inbound Materials),inbound_materials,1100.0,0.25,0.022,kg CO2e/tonne-km,2015,India,INDIA_GHG_2015,4,primary,India GHG Program rail freight factor for bulk steel aluminium and component movement
+coastal_inbound,Coastal & Port Shipping (Inbound),inbound_materials,1600.0,0.10,0.015,kg CO2e/tonne-km,2026,India,TEAM_ESTIMATE_2026,2,synthetic,Synthetic coastal/port freight distance and modal share assumption for imported cells and metals
+road_outbound,Road Car/2W Carrier (Factory to Dealer),outbound_vehicle,900.0,0.80,0.115,kg CO2e/tonne-km,2015,India,INDIA_GHG_2015,3,adapted,Auto-carrier truck transport from manufacturing hubs (TN/MH/HR/GJ) to pan-India dealers
+rail_outbound,Rail Auto-Wagon (Factory to Dealer),outbound_vehicle,1300.0,0.20,0.025,kg CO2e/tonne-km,2015,India,INDIA_GHG_2015,3,adapted,Indian Railways NMG/BCACM auto-carrier rail transport from OEM hubs to regional yards

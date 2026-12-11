@@ -1,0 +1,22 @@
+state,scenario_type,td_loss,value,unit,year,geography,source_id,quality,type,notes
+India Average,national,0.17,0.710,kg CO2/kWh,2025,India,CEA_2025_V21,5,primary,CEA CO2 Baseline Database v21.0 (FY 2024-25) synchronous national compliance grid weighted average (CO2 only; upstream CH4/N2O ~5-8% excluded per CEA convention)
+Himachal Pradesh,state,0.13,0.085,kg CO2/kWh,2024,Himachal Pradesh,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity (distinct from synchronous national compliance grid): hydro-dominant Himalayan state with minimal coal
+Kerala,state,0.12,0.180,kg CO2/kWh,2024,Kerala,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: high hydro share plus southern regional imports with low distribution loss
+Karnataka,state,0.14,0.420,kg CO2/kWh,2024,Karnataka,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: strong solar wind and hydro penetration offsetting thermal baseload
+Tamil Nadu,state,0.15,0.560,kg CO2/kWh,2024,Tamil Nadu,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: high wind and solar capacity balanced with state thermal and nuclear plants
+Rajasthan,state,0.18,0.580,kg CO2/kWh,2024,Rajasthan,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: large utility solar fleet combined with coal generation and desert line losses
+Gujarat,state,0.15,0.620,kg CO2/kWh,2024,Gujarat,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: substantial wind/solar growth alongside coastal coal and gas thermal plants
+Punjab,state,0.14,0.630,kg CO2/kWh,2024,Punjab,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity: northern hydro/BBMB allocation combined with state thermal plants
+Delhi,state,0.11,0.680,kg CO2/kWh,2024,Delhi,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: low urban T&D losses with northern regional coal-gas-RE allocation mix
+Andhra Pradesh,state,0.14,0.690,kg CO2/kWh,2024,Andhra Pradesh,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity (IIPE Visakhapatnam home state): coastal thermal coal offset by substantial solar and wind generation
+Maharashtra,state,0.16,0.740,kg CO2/kWh,2024,Maharashtra,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: industrial coal-heavy baseload supplemented by wind solar and hydro
+Telangana,state,0.14,0.760,kg CO2/kWh,2024,Telangana,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity: coal thermal baseload partially moderated by utility solar parks
+Haryana,state,0.16,0.780,kg CO2/kWh,2024,Haryana,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity (ICAT Manesar home state): northern thermal-heavy generation mix and automotive hub demand
+Uttar Pradesh,state,0.21,0.810,kg CO2/kWh,2024,Uttar Pradesh,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: thermal coal-dominant generation with elevated distribution losses
+Madhya Pradesh,state,0.20,0.830,kg CO2/kWh,2024,Madhya Pradesh,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: pit-head thermal coal dominance despite expanding solar parks
+Odisha,state,0.21,0.870,kg CO2/kWh,2024,Odisha,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity: pit-head thermal coal generation with hydro contribution and high distribution losses
+West Bengal,state,0.19,0.890,kg CO2/kWh,2024,West Bengal,CHEMRXIV_STATE_GRID,4,adapted,State generation-mix sensitivity: heavy sub-critical and super-critical coal thermal generation share
+Chhattisgarh,state,0.19,0.920,kg CO2/kWh,2024,Chhattisgarh,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity: major pit-head coal thermal power export hub
+Jharkhand,state,0.23,0.940,kg CO2/kWh,2024,Jharkhand,CHEMRXIV_STATE_GRID,3,adapted,State generation-mix sensitivity: coal-intensive generation combined with high distribution network losses
+India Projected 2030,projected,0.15,0.548,kg CO2/kWh,2030,India,CEA_NEP_2023,3,adapted,CEA National Electricity Plan 2029-30 projected national grid intensity under 500 GW non-fossil target (cross-checked with Sonawane et al. SAE)
+India Projected 2040,projected,0.13,0.340,kg CO2/kWh,2040,India,TEAM_ESTIMATE_2026,2,synthetic,Synthetic 2040 deep decarbonization trajectory extrapolated from CEA/NITI long-term scenarios and Sonawane et al. SAE projections
