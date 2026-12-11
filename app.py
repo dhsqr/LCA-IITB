@@ -17,11 +17,16 @@ plus two contest-winning Round 2 modules:
 
 from __future__ import annotations
 
+import importlib.metadata
+import io
 import json
+import platform
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
+import plotly
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
@@ -111,27 +116,47 @@ def _configure_page() -> None:
     )
 
 
+def _db_mtime_ns(db_path_str: str) -> int:
+    """Return file mtime_ns so Streamlit cache invalidates immediately when lca.db is rebuilt."""
+    p = Path(db_path_str)
+    return p.stat().st_mtime_ns if p.exists() else 0
+
+
 @st.cache_data
-def load_cached_db(db_path_str: str) -> dict[str, pd.DataFrame]:
-    """Load SQLite tables once and cache in memory across Streamlit reruns."""
+def _load_cached_db_versioned(db_path_str: str, mtime_ns: int) -> dict[str, pd.DataFrame]:
+    del mtime_ns
     return engine.load_db(db_path_str)
 
 
+def load_cached_db(db_path_str: str) -> dict[str, pd.DataFrame]:
+    """Load SQLite tables once per DB revision and cache in memory across reruns."""
+    return _load_cached_db_versioned(db_path_str, _db_mtime_ns(db_path_str))
+
+
 @st.cache_data
-def cached_all_data_points(db_path_str: str) -> pd.DataFrame:
-    db = load_cached_db(db_path_str)
+def _cached_all_data_points_versioned(db_path_str: str, mtime_ns: int) -> pd.DataFrame:
+    db = _load_cached_db_versioned(db_path_str, mtime_ns)
     return engine.get_all_data_points(db)
 
 
+def cached_all_data_points(db_path_str: str) -> pd.DataFrame:
+    return _cached_all_data_points_versioned(db_path_str, _db_mtime_ns(db_path_str))
+
+
 @st.cache_data
-def cached_benchmarks(db_path_str: str) -> pd.DataFrame:
-    db = load_cached_db(db_path_str)
+def _cached_benchmarks_versioned(db_path_str: str, mtime_ns: int) -> pd.DataFrame:
+    db = _load_cached_db_versioned(db_path_str, mtime_ns)
     return validation.validate_benchmarks(db)
 
 
+def cached_benchmarks(db_path_str: str) -> pd.DataFrame:
+    return _cached_benchmarks_versioned(db_path_str, _db_mtime_ns(db_path_str))
+
+
 @st.cache_data
-def cached_monte_carlo(
+def _cached_monte_carlo_versioned(
     db_path_str: str,
+    mtime_ns: int,
     vehicle_ids: tuple[str, ...],
     state: str,
     lifetime_km: float | None,
@@ -145,7 +170,7 @@ def cached_monte_carlo(
     battery_ef_override: float | None = None,
     dynamic_grid: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    db = load_cached_db(db_path_str)
+    db = _load_cached_db_versioned(db_path_str, mtime_ns)
     p = Params(
         state=state,
         lifetime_km=lifetime_km,
@@ -164,7 +189,73 @@ def cached_monte_carlo(
     }
 
 
+def cached_monte_carlo(
+    db_path_str: str,
+    vehicle_ids: tuple[str, ...],
+    state: str,
+    lifetime_km: float | None,
+    battery_kwh: float | None,
+    recycling_rate_override: float | None,
+    green_steel_share: float,
+    battery_replacements: int,
+    real_world_factor: float | None,
+    n: int = 1000,
+    grid_ef_override: float | None = None,
+    battery_ef_override: float | None = None,
+    dynamic_grid: bool = False,
+) -> dict[str, dict[str, Any]]:
+    return _cached_monte_carlo_versioned(
+        db_path_str,
+        _db_mtime_ns(db_path_str),
+        vehicle_ids,
+        state,
+        lifetime_km,
+        battery_kwh,
+        recycling_rate_override,
+        green_steel_share,
+        battery_replacements,
+        real_world_factor,
+        n,
+        grid_ef_override,
+        battery_ef_override,
+        dynamic_grid,
+    )
+
+
 @st.cache_data
+def _cached_compare_monte_carlo_versioned(
+    db_path_str: str,
+    mtime_ns: int,
+    ev_id: str,
+    ice_id: str,
+    state: str,
+    lifetime_km: float | None,
+    battery_kwh: float | None,
+    recycling_rate_override: float | None,
+    green_steel_share: float,
+    battery_replacements: int,
+    real_world_factor: float | None,
+    grid_ef_override: float | None = None,
+    battery_ef_override: float | None = None,
+    dynamic_grid: bool = False,
+    n: int = 1000,
+) -> dict[str, Any]:
+    db = _load_cached_db_versioned(db_path_str, mtime_ns)
+    p = Params(
+        state=state,
+        lifetime_km=lifetime_km,
+        battery_kwh=battery_kwh,
+        recycling_rate_override=recycling_rate_override,
+        green_steel_share=green_steel_share,
+        battery_replacements=battery_replacements,
+        real_world_factor=real_world_factor,
+        grid_ef_override=grid_ef_override,
+        battery_ef_override=battery_ef_override,
+        dynamic_grid=dynamic_grid,
+    )
+    return analysis.compare_monte_carlo(ev_id, ice_id, p, n=n, db=db, seed=42)
+
+
 def cached_compare_monte_carlo(
     db_path_str: str,
     ev_id: str,
@@ -181,20 +272,23 @@ def cached_compare_monte_carlo(
     dynamic_grid: bool = False,
     n: int = 1000,
 ) -> dict[str, Any]:
-    db = load_cached_db(db_path_str)
-    p = Params(
-        state=state,
-        lifetime_km=lifetime_km,
-        battery_kwh=battery_kwh,
-        recycling_rate_override=recycling_rate_override,
-        green_steel_share=green_steel_share,
-        battery_replacements=battery_replacements,
-        real_world_factor=real_world_factor,
-        grid_ef_override=grid_ef_override,
-        battery_ef_override=battery_ef_override,
-        dynamic_grid=dynamic_grid,
+    return _cached_compare_monte_carlo_versioned(
+        db_path_str,
+        _db_mtime_ns(db_path_str),
+        ev_id,
+        ice_id,
+        state,
+        lifetime_km,
+        battery_kwh,
+        recycling_rate_override,
+        green_steel_share,
+        battery_replacements,
+        real_world_factor,
+        grid_ef_override,
+        battery_ef_override,
+        dynamic_grid,
+        n,
     )
-    return analysis.compare_monte_carlo(ev_id, ice_id, p, n=n, db=db, seed=42)
 
 
 def _default_index(options: list[str], preferred: str) -> int:
@@ -275,7 +369,7 @@ def _render_flag_banner(
             f'<span class="flag-badge">⚠ Grid Scenario Flagged: '
             f'{params.state} (type={grid_row["type"]}, Q={int(grid_row["quality"])})</span>'
         )
-    if uses_grid_elec and params.dynamic_grid:
+    if uses_grid_elec and params.dynamic_grid and params.grid_ef_override is None:
         badges.append(
             '<span class="flag-badge">⚡ Dynamic 15-Year Grid Active '
             "(integrates CEA 2030 Q=3 & synthetic 2040 Q=2 knots)</span>"
@@ -348,7 +442,7 @@ def _stacked_lifecycle_figure(
             p5_vals = [mc_results[vid]["p5_t_co2e"] for vid in comp_df["vehicle_id"]]
             p50_vals = [mc_results[vid]["p50_t_co2e"] for vid in comp_df["vehicle_id"]]
             p95_vals = [mc_results[vid]["p95_t_co2e"] for vid in comp_df["vehicle_id"]]
-            lbl_fmt = lambda v: f"  P50: {v:.1f} {unit_short}"
+            lbl_fmt = lambda v: f"  P50: {v:.2f} {unit_short}" if abs(v) < 10.0 else f"  P50: {v:.1f} {unit_short}"
             h_fmt = ":.2f"
 
         err_plus = [max(0.0, hi - mid) for hi, mid in zip(p95_vals, p50_vals)]
@@ -598,15 +692,26 @@ def render_view_1_comparison(db: dict[str, pd.DataFrame], db_path_str: str) -> N
         }
     )
     if mc_results:
-        display_df["MC P5 (t)"] = [
-            round(mc_results[v]["p5_t_co2e"], 2) for v in comp_df["vehicle_id"]
-        ]
-        display_df["MC P50 (t)"] = [
-            round(mc_results[v]["p50_t_co2e"], 2) for v in comp_df["vehicle_id"]
-        ]
-        display_df["MC P95 (t)"] = [
-            round(mc_results[v]["p95_t_co2e"], 2) for v in comp_df["vehicle_id"]
-        ]
+        if unit_mode == "Intensity (g CO₂e/km)":
+            display_df["MC P5 (g/km)"] = [
+                round(mc_results[v]["per_km_p5_g"], 1) for v in comp_df["vehicle_id"]
+            ]
+            display_df["MC P50 (g/km)"] = [
+                round(mc_results[v]["per_km_p50_g"], 1) for v in comp_df["vehicle_id"]
+            ]
+            display_df["MC P95 (g/km)"] = [
+                round(mc_results[v]["per_km_p95_g"], 1) for v in comp_df["vehicle_id"]
+            ]
+        else:
+            display_df["MC P5 (t)"] = [
+                round(mc_results[v]["p5_t_co2e"], 2) for v in comp_df["vehicle_id"]
+            ]
+            display_df["MC P50 (t)"] = [
+                round(mc_results[v]["p50_t_co2e"], 2) for v in comp_df["vehicle_id"]
+            ]
+            display_df["MC P95 (t)"] = [
+                round(mc_results[v]["p95_t_co2e"], 2) for v in comp_df["vehicle_id"]
+            ]
 
     st.subheader("Stage-by-Stage Numerical Breakdown")
     st.dataframe(display_df, width="stretch", hide_index=True)
@@ -749,12 +854,20 @@ def render_view_2_scenario_lab(db: dict[str, pd.DataFrame], db_path_str: str) ->
         else:
             grid_ef_override = GRID_EF_PRESETS[grid_preset]
 
-        dynamic_grid = st.checkbox(
+        fixed_supply_active = grid_ef_override is not None
+        dynamic_grid_raw = st.checkbox(
             "Dynamic 15-Year Grid (CEA NEP 2025–2040)",
             value=False,
+            disabled=fixed_supply_active,
             key="scen_dyn_grid",
-            help="Integrates CEA National Electricity Plan decarbonization over a 15-year vehicle life.",
+            help=(
+                "Integrates CEA National Electricity Plan decarbonization over a 15-year vehicle life. "
+                "Automatically disabled when a fixed power supply override (100% Rooftop Solar or Custom EF) is active."
+            ),
         )
+        dynamic_grid = False if fixed_supply_active else bool(dynamic_grid_raw)
+        if fixed_supply_active:
+            st.caption("Fixed power supply override active — held constant over 15 years (CEA coal-grid decay disabled).")
 
         step_km = 10000 if default_km >= 100000 else 5000
         min_km = min(50000 if default_km >= 100000 else 20000, default_km)
@@ -1652,9 +1765,9 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
 
     for idx_r, r_km in enumerate(replacement_kms, start=1):
         lbl = (
-            f"Battery Repl. #{idx_r} (+{per_repl_jump_t:.2f} t @ {r_km:,.0f} km)"
+            f"Repl. #{idx_r} (+{per_repl_jump_t:.2f} t)"
             if len(replacement_kms) > 1
-            else f"Battery Replacement (+{per_repl_jump_t:.2f} t @ {r_km:,.0f} km)"
+            else f"Battery Repl. (+{per_repl_jump_t:.2f} t @ {r_km:,.0f} km)"
         )
         fig.add_vline(
             x=r_km,
@@ -1662,6 +1775,8 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
             line_color="#E07A5F",
             annotation_text=lbl,
             annotation_position="top left" if idx_r % 2 == 1 else "top right",
+            annotation_yshift=-18 if (len(replacement_kms) > 1 and idx_r % 2 == 0) else 0,
+            annotation_font_size=11,
         )
 
     if be_km is not None and be_km <= float(curve_df["km"].max()):
@@ -1688,9 +1803,9 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
         template="plotly_white",
         xaxis_title="Cumulative Distance Driven (km)",
         yaxis_title="Cumulative Emissions (t CO₂e, excluding EoL)",
-        legend=dict(orientation="h", yanchor="bottom", y=-0.28, xanchor="center", x=0.5),
-        margin=dict(t=55, b=95, l=55, r=25),
-        height=520,
+        legend=dict(orientation="h", yanchor="bottom", y=-0.32, xanchor="center", x=0.5),
+        margin=dict(t=55, b=115, l=55, r=30),
+        height=540,
     )
     st.plotly_chart(fig, width="stretch")
 
@@ -1918,6 +2033,26 @@ def render_view_5_data_explorer(db: dict[str, pd.DataFrame], db_path_str: str) -
             "entirely in memory without modifying `data/lca.db` on disk."
         )
 
+        def _read_uploaded_csv_safe(upload_obj: Any) -> pd.DataFrame:
+            raw_bytes = upload_obj.getvalue()
+            if not raw_bytes or not raw_bytes.strip():
+                raise ValueError("Uploaded CSV file is empty.")
+            last_exc: Exception | None = None
+            for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+                try:
+                    df_parsed = pd.read_csv(
+                        io.BytesIO(raw_bytes), keep_default_na=True, encoding=enc
+                    )
+                    if len(df_parsed.columns) == 1 and ";" in str(df_parsed.columns[0]):
+                        raise ValueError(
+                            "Detected semicolon-delimited header; Green Auto India CSVs must be comma-delimited."
+                        )
+                    return df_parsed
+                except UnicodeDecodeError as exc:
+                    last_exc = exc
+                    continue
+            raise ValueError(f"Could not decode CSV file ({last_exc}).")
+
         sb_col1, sb_col2 = st.columns([1.2, 2.0])
         with sb_col1:
             target_table = st.selectbox(
@@ -1933,39 +2068,72 @@ def render_view_5_data_explorer(db: dict[str, pd.DataFrame], db_path_str: str) -
             )
         with sb_col2:
             st.markdown("**Or click a built-in live stage demo scenario:**")
-            d1, d2, d3 = st.columns(3)
+            d1, d2, d3, d4 = st.columns([1.2, 1.2, 1.2, 0.7])
             if d1.button("✓ Valid Row (Add Assam State)", key="sb_demo_valid"):
                 demo_df = db["grid"].copy()
-                new_r = demo_df[demo_df["state"] == "Andhra Pradesh"].iloc[0].copy()
-                new_r["state"] = "Assam"
-                new_r["geography"] = "Assam"
-                new_r["value"] = 0.650
-                new_r["td_loss"] = 0.18
-                new_r["notes"] = "Demo live drop-in state added via Sandbox"
+                state_sub = demo_df[demo_df["scenario_type"] == "state"]
+                template_row = (
+                    state_sub.iloc[0].copy() if not state_sub.empty else demo_df.iloc[0].copy()
+                )
+                existing_states = set(demo_df["state"].astype(str).tolist())
+                demo_state_name = next(
+                    (
+                        cand
+                        for cand in ("Assam", "Sikkim", "Goa", "Tripura", "Assam (Sandbox Demo)")
+                        if cand not in existing_states
+                    ),
+                    "Demo State",
+                )
+                template_row["state"] = demo_state_name
+                template_row["scenario_type"] = "state"
+                template_row["geography"] = demo_state_name
+                template_row["value"] = 0.650
+                template_row["td_loss"] = 0.18
+                template_row["notes"] = "Demo live drop-in state added via Sandbox"
                 st.session_state["sb_demo_table"] = "grid"
                 st.session_state["sb_demo_df"] = pd.concat(
-                    [demo_df, pd.DataFrame([new_r])], ignore_index=True
+                    [demo_df, pd.DataFrame([template_row])], ignore_index=True
                 )
+                st.session_state["sb_active_mode"] = "demo"
             if d2.button("✗ Bad Row (Neg EF + Bad FK)", key="sb_demo_bad"):
                 demo_df = db["materials"].copy()
-                demo_df.loc[0, "value"] = -2.55
-                demo_df.loc[1, "source_id"] = "UNKNOWN_PROPRIETARY_DB"
+                demo_df.loc[demo_df.index[0], "value"] = -2.55
+                fk_idx = demo_df.index[1] if len(demo_df) > 1 else demo_df.index[0]
+                demo_df.loc[fk_idx, "source_id"] = "UNKNOWN_PROPRIETARY_DB"
                 st.session_state["sb_demo_table"] = "materials"
                 st.session_state["sb_demo_df"] = demo_df
+                st.session_state["sb_active_mode"] = "demo"
             if d3.button("⚠ 10× Typo Outlier (IQR/MAD)", key="sb_demo_outlier"):
                 demo_df = db["materials"].copy()
-                demo_df.loc[demo_df["material_id"] == "steel", "value"] = 45.0
+                if "steel" in set(demo_df["material_id"].astype(str)):
+                    demo_df.loc[demo_df["material_id"] == "steel", "value"] = 55.0
+                else:
+                    demo_df.loc[demo_df.index[0], "value"] = 55.0
                 st.session_state["sb_demo_table"] = "materials"
                 st.session_state["sb_demo_df"] = demo_df
+                st.session_state["sb_active_mode"] = "demo"
+            if d4.button("Reset", key="sb_demo_reset"):
+                st.session_state.pop("sb_demo_table", None)
+                st.session_state.pop("sb_demo_df", None)
+                st.session_state["sb_active_mode"] = "none"
+
+        # Detect newly uploaded file so upload vs demo button precedence is always intuitive
+        upload_sig = (uploaded.name, uploaded.size) if uploaded is not None else None
+        if upload_sig is not None and upload_sig != st.session_state.get("sb_last_upload_sig"):
+            st.session_state["sb_last_upload_sig"] = upload_sig
+            st.session_state["sb_active_mode"] = "upload"
+        elif upload_sig is None and st.session_state.get("sb_active_mode") == "upload":
+            st.session_state["sb_active_mode"] = "none"
 
         candidate_df: pd.DataFrame | None = None
         audit_table = target_table
-        if uploaded is not None:
+        active_mode = st.session_state.get("sb_active_mode", "upload" if uploaded is not None else "none")
+        if active_mode == "upload" and uploaded is not None:
             try:
-                candidate_df = pd.read_csv(uploaded, keep_default_na=True, encoding="utf-8-sig")
+                candidate_df = _read_uploaded_csv_safe(uploaded)
             except Exception as exc:
                 st.error(f"Failed to parse uploaded CSV: {exc}")
-        elif "sb_demo_df" in st.session_state:
+        elif active_mode == "demo" and "sb_demo_df" in st.session_state:
             audit_table = str(st.session_state["sb_demo_table"])
             candidate_df = st.session_state["sb_demo_df"]
 
@@ -1988,23 +2156,27 @@ def render_view_5_data_explorer(db: dict[str, pd.DataFrame], db_path_str: str) -
                 if audit["outliers"]:
                     st.warning(
                         f"**Statistical Quality Audit Flagged {len(audit['outliers'])} Potential Outlier(s) "
-                        "(IQR / Modified Z-Score MAD > 3.5):** Review before promoting to production!"
+                        "(Tukey Extreme IQR / Modified Z-Score MAD > 3.5):** Review before promoting to production!"
                     )
                     st.dataframe(pd.DataFrame(audit["outliers"]), width="stretch", hide_index=True)
                 else:
                     st.info("✓ Zero IQR / MAD statistical outliers detected in peer numeric distributions.")
 
-                # Live sandbox preview simulation
+                # Live sandbox preview simulation (auto-focuses any newly added state or vehicle)
                 sb_db = audit["sandbox_db"]
-                sim_state = (
-                    "Assam"
-                    if "Assam" in sb_db["grid"]["state"].tolist()
-                    else "India Average"
+                new_states = sorted(
+                    set(sb_db["grid"]["state"].astype(str)) - set(db["grid"]["state"].astype(str))
                 )
-                sim_vids = [
-                    v for v in ("petrol_suv_in", "hev_car_in", "ev_car_in")
-                    if v in sb_db["vehicles"]["vehicle_id"].tolist()
-                ] or sb_db["vehicles"]["vehicle_id"].tolist()[:3]
+                sim_state = new_states[0] if new_states else "India Average"
+                sb_vids_all = sb_db["vehicles"]["vehicle_id"].astype(str).tolist()
+                new_vids = [
+                    v for v in sb_vids_all if v not in set(db["vehicles"]["vehicle_id"].astype(str))
+                ]
+                preferred_vids = [
+                    v for v in ("petrol_suv_in", "hev_car_in", "ev_car_in", "petrol_car_in")
+                    if v in sb_vids_all and v not in new_vids
+                ]
+                sim_vids = (new_vids + preferred_vids)[:4] or sb_vids_all[:3]
                 sb_comp = engine.compare(sim_vids, Params(state=sim_state), sb_db)
                 st.markdown(f"**Live In-Memory Sandbox Simulation Preview ({sim_state} Grid):**")
                 st.dataframe(
@@ -2018,16 +2190,23 @@ def render_view_5_data_explorer(db: dict[str, pd.DataFrame], db_path_str: str) -
         st.dataframe(db["sources"], width="stretch", hide_index=True)
 
 
+def _pkg_version_safe(pkg: str, fallback: str = "installed") -> str:
+    try:
+        return importlib.metadata.version(pkg)
+    except importlib.metadata.PackageNotFoundError:
+        return fallback
+
+
 def _build_rule6_disclosure_df() -> pd.DataFrame:
     return pd.DataFrame(
         [
-            {"category": "Runtime", "component": "Python", "version": "3.15.0", "licence": "PSF", "role": "Core LCA execution runtime"},
+            {"category": "Runtime", "component": "Python", "version": platform.python_version(), "licence": "PSF", "role": "Core LCA execution runtime"},
             {"category": "Database", "component": "SQLite (sqlite3 stdlib)", "version": "Python stdlib", "licence": "Public Domain", "role": "Offline relational LCA database with PK/FK/CHECK DDL & provenance view"},
             {"category": "Python Library", "component": "pandas", "version": pd.__version__, "licence": "BSD-3-Clause", "role": "CSV ingestion, validation, tabular processing & exports"},
-            {"category": "Python Library", "component": "numpy", "version": __import__("numpy").__version__, "licence": "BSD-3-Clause", "role": "Vectorized Monte Carlo (n=1,000), CRN P(EV<ICE), Spearman & IQR/MAD auditing"},
-            {"category": "Python Library", "component": "plotly", "version": __import__("plotly").__version__, "licence": "MIT", "role": "100% offline interactive visualizations"},
+            {"category": "Python Library", "component": "numpy", "version": np.__version__, "licence": "BSD-3-Clause", "role": "Vectorized Monte Carlo (n=1,000), CRN P(EV<ICE), Spearman & IQR/MAD auditing"},
+            {"category": "Python Library", "component": "plotly", "version": plotly.__version__, "licence": "MIT", "role": "100% offline interactive visualizations"},
             {"category": "Python Library", "component": "streamlit", "version": st.__version__, "licence": "Apache-2.0", "role": "8-view offline web dashboard"},
-            {"category": "Python Library", "component": "pytest", "version": "9.2.0", "licence": "MIT", "role": "Automated sanity, DDL/FK, backwards-compat & AppTest verification"},
+            {"category": "Python Library", "component": "pytest", "version": _pkg_version_safe("pytest"), "licence": "MIT", "role": "Automated sanity, DDL/FK, backwards-compat & AppTest verification"},
             {"category": "AI Tool (Round 1)", "component": "Google Gemini", "version": "2026", "licence": "Commercial Tool (Disclosed)", "role": "Illustrative conceptual diagrams (Figs. 1-5 in Round 1 report only; zero fabricated numbers)"},
             {"category": "AI Tool (Round 2)", "component": "Antigravity AI Coding Assistant", "version": "2026", "licence": "Commercial Tool (Disclosed)", "role": "Code scaffolding, schema validator, test suite & documentation assistance under Energy Spartans audit"},
             {"category": "Open Datasets", "component": "22 Public Indian & Open Literature Sources", "version": "2015-2025", "licence": "GoI Open Data / CC-BY-4.0 / Open Access", "role": "CEA v21.0, CEA NEP, MoS G.S.R. 763(E), MoEFCC ELV 2025, CPCB BWM 2022, MHI PM E-DRIVE, TIFAC, CEEW, ASI, SIAM/ARAI, ICCT, ITF, TERI, India GHG, CSIR-NEERI/UNEP (ZERO ecoinvent rows)"},
@@ -2105,14 +2284,19 @@ def render_view_6_export(db: dict[str, pd.DataFrame], db_path_str: str) -> None:
         )
 
     _check_cross_class_warning(exp_ev, exp_ice, db)
+    exp_dyn = st.checkbox(
+        "Use Dynamic 15-Year Grid (CEA NEP) in Exports",
+        value=False,
+        key="exp_dyn",
+    )
 
-    p_exp = Params(state=exp_state)
+    p_exp = Params(state=exp_state, dynamic_grid=exp_dyn)
     all_vids = veh_df["vehicle_id"].tolist()
     _render_flag_banner(db, all_vids, p_exp)
 
     comp_df = engine.compare(all_vids, p_exp, db)
     state_df = _compute_state_summary(
-        db, exp_ev, exp_ice, include_non_states=True, battery_replacements=0
+        db, exp_ev, exp_ice, include_non_states=True, battery_replacements=0, dynamic_grid=exp_dyn
     )
     val_df = cached_benchmarks(db_path_str)
     sens_df = analysis.sensitivity(exp_ev, exp_ice, p_exp, pct=0.2, db=db)
@@ -2127,6 +2311,9 @@ def render_view_6_export(db: dict[str, pd.DataFrame], db_path_str: str) -> None:
         0,
         None,
         1000,
+        None,
+        None,
+        exp_dyn,
     )
     mc_df = pd.DataFrame(
         [
@@ -2261,6 +2448,10 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
     label_map = _vehicle_label_map(db)
     states = db["grid"]["state"].tolist()
 
+    if not ev_options or not ref_options:
+        st.warning("Database requires at least one EV and one ICE/HEV reference vehicle.")
+        return
+
     tab_solver, tab_pm = st.tabs(
         [
             "Inverse Decarbonization Target Solver",
@@ -2332,6 +2523,8 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
                     key=f"pol_tbe_{s_ev_cls}",
                 )
             )
+
+        _check_cross_class_warning(s_ev, s_ref, db)
 
         sol = analysis.solve_decarbonization_targets(
             s_ev,
@@ -2453,12 +2646,30 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
             index=0,
             key="pm_preset",
         )
+        def _pick_pair_by_class(
+            v_cls: str, pref_ev: str, pref_refs: tuple[str, ...]
+        ) -> tuple[str, str]:
+            cls_evs = veh_df[
+                (veh_df["powertrain"] == "EV") & (veh_df["vehicle_class"] == v_cls)
+            ]["vehicle_id"].tolist()
+            ev_pick = (
+                pref_ev
+                if pref_ev in ev_options
+                else (cls_evs[0] if cls_evs else ev_options[0])
+            )
+            ref_pick = next((r for r in pref_refs if r in ref_options), None)
+            if ref_pick is None:
+                ref_pick = _default_ice_for_ev(ev_pick, ref_options, db)
+            return ev_pick, ref_pick
+
         p1, p2, p3, p4 = st.columns(4)
         if pm_preset.startswith("MHI PM E-DRIVE"):
-            pm_ev, pm_ref, sub_inr, bud_cr = "ev_2w_in", "petrol_2w_in", 5000.0, 2767.0
+            pm_ev, pm_ref = _pick_pair_by_class("two_wheeler", "ev_2w_in", ("petrol_2w_in",))
+            sub_inr, bud_cr = 5000.0, 2767.0
         elif pm_preset.startswith("Hypothetical 4W"):
-            pm_ev = "ev_car_in"
-            pm_ref = "petrol_suv_in" if "petrol_suv_in" in ref_options else "petrol_car_in"
+            pm_ev, pm_ref = _pick_pair_by_class(
+                "passenger_car", "ev_car_in", ("petrol_suv_in", "petrol_car_in")
+            )
             sub_inr, bud_cr = 50000.0, 2000.0
         else:
             with p1:
@@ -2476,6 +2687,7 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
             with p4:
                 bud_cr = float(st.number_input("Scheme Budget (₹ Crore)", min_value=10, max_value=20000, value=2767, step=100))
 
+        _check_cross_class_warning(pm_ev, pm_ref, db)
         pm_dyn = st.checkbox("Evaluate under Dynamic 15-Year Grid (CEA NEP)", value=False, key="pm_dyn")
 
         pm_df = analysis.pm_edrive_abatement_analysis(
@@ -2488,9 +2700,11 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
             db=db,
         )
         states_only_pm = pm_df[pm_df["scenario_type"] == "state"]
-        best_st = states_only_pm.iloc[0]
-        worst_st = states_only_pm.iloc[-1]
-        nat_row = pm_df[pm_df["state"] == "India Average"].iloc[0]
+        rank_pool = states_only_pm if not states_only_pm.empty else pm_df
+        best_st = rank_pool.iloc[0]
+        worst_st = rank_pool.iloc[-1]
+        nat_matches = pm_df[pm_df["state"] == "India Average"]
+        nat_row = nat_matches.iloc[0] if not nat_matches.empty else pm_df.iloc[0]
 
         pk1, pk2, pk3, pk4 = st.columns(4)
         pk1.metric(

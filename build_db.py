@@ -382,16 +382,18 @@ def _check_fk(
         if _is_missing(val):
             if allow_empty:
                 continue
+            ref_label = ref_table if ".csv" in ref_table else f"{ref_table}.csv"
             errors.append(
                 f"{table}.csv row {_csv_row_num(idx)} [{col}]: "
-                f"missing reference to {ref_table}.csv"
+                f"missing reference to {ref_label}"
             )
             continue
         s = str(val).strip()
         if s not in allowed:
+            ref_label = ref_table if ".csv" in ref_table else f"{ref_table}.csv"
             errors.append(
                 f"{table}.csv row {_csv_row_num(idx)} [{col}]: "
-                f"unknown reference {s!r} not found in {ref_table}.csv"
+                f"unknown reference {s!r} not found in {ref_label}"
             )
 
 
@@ -584,7 +586,7 @@ def _validate_all_tables(tables: dict[str, pd.DataFrame]) -> list[str]:
         "processes",
         "applies_to_class",
         valid_vehicle_classes,
-        "vehicles (vehicle_class)",
+        "vehicles.csv (vehicle_class)",
         errors,
         extra_allowed={"all"},
     )
@@ -599,7 +601,7 @@ def _validate_all_tables(tables: dict[str, pd.DataFrame]) -> list[str]:
         "battery",
         "applies_to_class",
         valid_vehicle_classes,
-        "vehicles (vehicle_class)",
+        "vehicles.csv (vehicle_class)",
         errors,
         extra_allowed={"all"},
     )
@@ -917,7 +919,7 @@ def _build_table_ddl(table: str, df: pd.DataFrame) -> str:
                 "wtt_value REAL NOT NULL CHECK (wtt_value >= 0)",
                 *common_ddl,
             ],
-            [],
+            ["CHECK (ABS(value - (ttw_value + wtt_value)) <= 0.020001)"],
         ),
         "transport": (
             [
@@ -941,9 +943,14 @@ def _build_table_ddl(table: str, df: pd.DataFrame) -> str:
                 "battery_kwh REAL NOT NULL CHECK (battery_kwh >= 0)",
                 "default_lifetime_km REAL NOT NULL CHECK (default_lifetime_km > 0)",
                 "real_world_factor REAL NOT NULL CHECK (real_world_factor > 0)",
-                *common_ddl,
+                "value REAL NOT NULL CHECK (value > 0)",
+                *common_ddl[1:],
             ],
-            [],
+            [
+                "CHECK ((powertrain = 'EV' AND fuel_id = 'electricity' AND battery_kwh > 0) "
+                "OR (powertrain = 'ICE' AND fuel_id <> 'electricity' AND battery_kwh = 0) "
+                "OR (powertrain = 'HEV' AND fuel_id <> 'electricity' AND battery_kwh > 0))"
+            ],
         ),
         "bom": (
             [
@@ -957,7 +964,8 @@ def _build_table_ddl(table: str, df: pd.DataFrame) -> str:
             [
                 "material_id TEXT PRIMARY KEY",
                 "recycling_credit_factor REAL NOT NULL CHECK (recycling_credit_factor >= 0)",
-                *common_ddl,
+                "value REAL NOT NULL CHECK (value >= 0 AND value <= 1)",
+                *common_ddl[1:],
             ],
             [],
         ),
@@ -972,7 +980,10 @@ def _build_table_ddl(table: str, df: pd.DataFrame) -> str:
                 "metric_type TEXT NOT NULL CHECK (metric_type IN ('per_km_g_co2e', 'total_t_co2e', 'ev_reduction_pct', 'break_even_km'))",
                 *common_ddl,
             ],
-            [],
+            [
+                "CHECK ((metric_type NOT IN ('ev_reduction_pct', 'break_even_km')) "
+                "OR compare_vehicle_id <> '')"
+            ],
         ),
     }
 
@@ -1098,38 +1109,71 @@ def compute_summary_counts(tables: dict[str, pd.DataFrame]) -> dict[str, Any]:
 
 
 def detect_statistical_outliers(
-    table_name: str, df: pd.DataFrame
+    table_name: str,
+    df: pd.DataFrame,
+    *,
+    vehicles_df: pd.DataFrame | None = None,
 ) -> list[dict[str, Any]]:
-    """Run IQR (1.5x) and Modified Z-score (MAD > 3.5) outlier audit on numeric values.
+    """Run Tukey extreme IQR (3.0x) and Modified Z-score (MAD > 3.5) outlier audit.
 
-    Flags plausible human typos (e.g., 10x decimal-point errors) even when a CSV
-    passes strict schema/range validation.
+    Groups strictly within comparable units/classes (never mixing ``kWh/100km``
+    with ``L/100km`` or 2W scooters with 4W cars) and catches point-mass typos
+    even in zero-variance peer groups (where IQR == 0 and MAD == 0).
     """
     if table_name == "sources" or "value" not in df.columns or len(df) < 4:
         return []
 
-    vals = pd.to_numeric(df["value"], errors="coerce")
+    work = df.reset_index(drop=True).copy()
+    vals = pd.to_numeric(work["value"], errors="coerce")
     if vals.isna().all():
         return []
 
-    # Group by unit (or vehicle_class / category where appropriate) so peer scales align
-    group_col: str | None = None
-    if table_name == "bom" and "material_id" in df.columns:
-        group_col = "material_id"
-    elif table_name == "vehicles" and "vehicle_class" in df.columns:
-        group_col = "vehicle_class"
-    elif "unit" in df.columns:
-        group_col = "unit"
+    # Build scientifically comparable peer keys (never mix incompatible units/classes)
+    if table_name == "bom" and "material_id" in work.columns:
+        mat_key = work["material_id"].astype(str).str.strip()
+        if (
+            vehicles_df is not None
+            and {"vehicle_id", "vehicle_class"}.issubset(vehicles_df.columns)
+            and "vehicle_id" in work.columns
+        ):
+            v_ids = vehicles_df["vehicle_id"].astype(str).str.strip()
+            cls_map = dict(zip(v_ids, vehicles_df["vehicle_class"].astype(str).str.strip()))
+            v_cls = work["vehicle_id"].astype(str).str.strip().map(cls_map).fillna("unknown")
+            if "powertrain" in vehicles_df.columns:
+                pt_map = dict(zip(v_ids, vehicles_df["powertrain"].astype(str).str.strip()))
+                v_pt = work["vehicle_id"].astype(str).str.strip().map(pt_map).fillna("unknown")
+                peer_key = v_cls + " : " + v_pt + " : " + mat_key
+            else:
+                peer_key = v_cls + " : " + mat_key
+        else:
+            peer_key = mat_key
+    elif table_name == "vehicles" and {"vehicle_class", "unit"}.issubset(work.columns):
+        peer_key = (
+            work["vehicle_class"].astype(str).str.strip()
+            + " : "
+            + work["unit"].astype(str).str.strip()
+        )
+    elif table_name == "materials" and {"category", "unit"}.issubset(work.columns):
+        peer_key = (
+            work["category"].astype(str).str.strip()
+            + " : "
+            + work["unit"].astype(str).str.strip()
+        )
+    elif table_name == "transport" and {"stage_role", "unit"}.issubset(work.columns):
+        peer_key = (
+            work["stage_role"].astype(str).str.strip()
+            + " : "
+            + work["unit"].astype(str).str.strip()
+        )
+    elif "unit" in work.columns:
+        peer_key = work["unit"].astype(str).str.strip()
+    else:
+        peer_key = pd.Series(["all"] * len(work), index=work.index)
 
     id_col = TABLE_SCHEMAS[table_name][0]
     outliers: list[dict[str, Any]] = []
 
-    if group_col is not None:
-        groups = df.groupby(df[group_col].astype(str).str.strip(), dropna=False)
-    else:
-        groups = [("all", df)]
-
-    for grp_name, sub in groups:
+    for grp_name, sub in work.groupby(peer_key, dropna=False):
         if len(sub) < 4:
             continue
         series = pd.to_numeric(sub["value"], errors="coerce").dropna()
@@ -1138,27 +1182,39 @@ def detect_statistical_outliers(
         arr = series.to_numpy(dtype=float)
         q1, med, q3 = (float(x) for x in np.percentile(arr, [25, 50, 75]))
         iqr = q3 - q1
-        iqr_lo = q1 - 1.5 * iqr
-        iqr_hi = q3 + 1.5 * iqr
+        iqr_lo = q1 - 3.0 * iqr
+        iqr_hi = q3 + 3.0 * iqr
         mad = float(np.median(np.abs(arr - med)))
 
-        for idx, v in series.items():
+        for pos_idx, v in series.items():
             fv = float(v)
-            iqr_flag = iqr > 0.0 and (fv < iqr_lo or fv > iqr_hi)
-            mod_z = (
-                0.6745 * abs(fv - med) / mad
-                if mad > 1e-12
-                else (abs(fv - med) / (iqr + 1e-12) if iqr > 0.0 else 0.0)
-            )
+            iqr_flag = iqr > 1e-12 and (fv < iqr_lo or fv > iqr_hi)
+            const_flag = iqr <= 1e-12 and mad <= 1e-12 and abs(fv - med) > 1e-12
+            if mad > 1e-12:
+                mod_z = 0.6745 * abs(fv - med) / mad
+            elif iqr > 1e-12:
+                mod_z = abs(fv - med) / iqr
+            elif const_flag:
+                mod_z = 999.0
+            else:
+                mod_z = 0.0
             mad_flag = mod_z > 3.5
-            if iqr_flag or mad_flag:
+
+            if iqr_flag or mad_flag or const_flag:
                 methods = []
-                if iqr_flag:
-                    methods.append(f"IQR [{iqr_lo:.3g}, {iqr_hi:.3g}]")
-                if mad_flag:
-                    methods.append(f"MAD |z|={mod_z:.2f} > 3.5")
-                row_num = _csv_row_num(int(idx))
-                item = str(df.loc[idx, id_col]) if id_col in df.columns else f"row {row_num}"
+                if const_flag:
+                    methods.append(f"Constant-peer deviation (median={med:.3g})")
+                else:
+                    if iqr_flag:
+                        methods.append(f"Extreme IQR [{iqr_lo:.3g}, {iqr_hi:.3g}]")
+                    if mad_flag:
+                        methods.append(f"MAD |z|={mod_z:.2f} > 3.5")
+                row_num = _csv_row_num(int(pos_idx))
+                item = (
+                    f"{work.loc[pos_idx, 'vehicle_id']} -> {work.loc[pos_idx, 'material_id']}"
+                    if table_name == "bom" and {"vehicle_id", "material_id"}.issubset(work.columns)
+                    else (str(work.loc[pos_idx, id_col]) if id_col in work.columns else f"row {row_num}")
+                )
                 outliers.append(
                     {
                         "table": table_name,
@@ -1210,7 +1266,11 @@ def audit_csv_sandbox(
 
     sandbox_raw[table_name] = uploaded_df.copy()
     errors = _validate_all_tables(sandbox_raw)
-    outliers = detect_statistical_outliers(table_name, uploaded_df)
+    outliers = detect_statistical_outliers(
+        table_name,
+        uploaded_df,
+        vehicles_df=sandbox_raw.get("vehicles"),
+    )
 
     if errors:
         return {

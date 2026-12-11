@@ -264,7 +264,10 @@ def _get_national_grid_knots(
     td0 = float(nat_row["td_loss"])
 
     knot_map: dict[float, tuple[float, float]] = {y0: (ef0, td0)}
-    proj = grid_df[grid_df["scenario_type"].astype(str).str.lower() == "projected"]
+    proj = grid_df[
+        (grid_df["scenario_type"].astype(str).str.lower() == "projected")
+        & (~grid_df["state"].astype(str).str.startswith("__sens_"))
+    ]
     for _, row in proj.iterrows():
         yr = float(row["year"])
         knot_map[yr] = (float(row["value"]), float(row["td_loss"]))
@@ -285,25 +288,38 @@ def get_dynamic_grid_schedule(
     """Return year-by-year CEA NEP decarbonizing grid schedule over ``years`` operating years.
 
     For ``India Average``, interpolates directly along the CEA national knots
-    (e.g., 2025 -> 2030 -> 2040). For state-level or custom-override scenarios,
-    scales the starting generation EF and T&D loss proportionally along the
-    national CEA decarbonization trajectory so regional ordering is preserved.
+    (e.g., 2025 -> 2030 -> 2040). For state-level scenarios, scales the starting
+    generation EF and T&D loss proportionally along the national CEA decarbonization
+    trajectory so regional ordering is preserved. When an explicit fixed supply
+    ``grid_ef_override`` (e.g., 100% Rooftop Solar ``0.045`` or custom EF) is set,
+    holds the override constant over all years instead of applying coal-grid decay.
     """
     data = _resolve_db(db)
     p = _resolve_params(params)
     grow = get_grid_row(state, data)
 
-    base_gen = (
-        float(p.grid_ef_override)
-        if p.grid_ef_override is not None
-        else float(grow["value"])
-    )
     base_td = float(grow["td_loss"])
     scen_type = str(grow["scenario_type"]).lower()
-
     ef_knots, td_knots, nat_y0 = _get_national_grid_knots(data)
     y_start = float(grow["year"]) if scen_type == "projected" else nat_y0
 
+    if p.grid_ef_override is not None:
+        fixed_gen = max(0.0, float(p.grid_ef_override))
+        fixed_deliv = fixed_gen / (1.0 - base_td)
+        return pd.DataFrame(
+            [
+                {
+                    "year_index": k + 1,
+                    "calendar_year": y_start + k + 0.5,
+                    "gen_ef": fixed_gen,
+                    "td_loss": base_td,
+                    "delivered_ef": fixed_deliv,
+                }
+                for k in range(int(years))
+            ]
+        )
+
+    base_gen = float(grow["value"])
     ref_ef_start = _interp_trajectory(y_start, ef_knots)
     ref_td_start = _interp_trajectory(y_start, td_knots)
 
@@ -335,10 +351,14 @@ def effective_ev_delivered_grid_ef(
     params: Optional[Params] = None,
     db: Optional[dict[str, pd.DataFrame]] = None,
 ) -> float:
-    """Return active delivered grid EF (kg CO2/kWh), static or 15-year dynamic mean."""
+    """Return active delivered grid EF (kg CO2/kWh), static or 15-year dynamic mean.
+
+    An explicit ``grid_ef_override`` (e.g., Rooftop Solar ``0.045``) is treated as
+    a fixed supply intensity and is never decayed by ``dynamic_grid``.
+    """
     data = _resolve_db(db)
     p = _resolve_params(params)
-    if p.dynamic_grid:
+    if p.dynamic_grid and p.grid_ef_override is None:
         sched = get_dynamic_grid_schedule(p.state, p, data)
         return float(sched["delivered_ef"].mean())
     grow = get_grid_row(p.state, data)
@@ -815,12 +835,32 @@ def lifecycle(
     }
 
 
+def calc_replacement_pack_logistics(
+    vehicle_id: str,
+    params: Optional[Params] = None,
+    db: Optional[dict[str, pd.DataFrame]] = None,
+) -> float:
+    """Inbound freight CO2e (kg) for a single replacement traction battery pack."""
+    data = _resolve_db(db)
+    p = _resolve_params(params)
+    eff_batt_mass_kg = estimate_battery_mass_kg(vehicle_id, p, data)
+    if eff_batt_mass_kg <= 0.0:
+        return 0.0
+    inbound_per_tonne, _ = _transport_factors_per_tonne(data)
+    return float((eff_batt_mass_kg / 1000.0) * inbound_per_tonne)
+
+
 def _replacement_schedule(
     vehicle_id: str,
     params: Params,
     db: dict[str, pd.DataFrame],
 ) -> list[tuple[float, float]]:
     """Return evenly spaced ``(distance_km, jump_kg)`` battery replacement events.
+
+    Each replacement jump includes both pack cradle-to-gate production
+    (``calc_initial_battery``) and inbound freight shipping
+    (``calc_replacement_pack_logistics``) so cumulative curves at ``lifetime_km``
+    equal ``lifecycle()['total'] - lifecycle()['eol']`` with exact conservation.
 
     For 1 replacement, the event occurs at exact mid-life (``lifetime_km / 2``).
     For ``r >= 2`` replacements, events are spaced at ``k * lifetime_km / (r + 1)``
@@ -832,11 +872,13 @@ def _replacement_schedule(
     if replacements <= 0:
         return []
     init_batt = calc_initial_battery(vehicle_id, params, db)
-    if init_batt <= 0.0:
+    repl_freight = calc_replacement_pack_logistics(vehicle_id, params, db)
+    per_jump = init_batt + repl_freight
+    if per_jump <= 0.0:
         return []
     life_km = effective_lifetime_km(vrow, params)
     return [
-        (life_km * k / (replacements + 1), init_batt)
+        (life_km * k / (replacements + 1), per_jump)
         for k in range(1, replacements + 1)
     ]
 
@@ -848,7 +890,11 @@ def _vehicle_slope_segments(
 ) -> list[tuple[float, float]]:
     """Return sorted ``(start_km, slope_kg_per_km)`` piecewise-constant slope schedule."""
     vrow = get_vehicle_row(vehicle_id, db)
-    if not params.dynamic_grid or str(vrow["powertrain"]) != "EV":
+    if (
+        not params.dynamic_grid
+        or params.grid_ef_override is not None
+        or str(vrow["powertrain"]) != "EV"
+    ):
         return [(0.0, calc_use_per_km(vehicle_id, params, db))]
 
     sched = get_dynamic_grid_schedule(params.state, params, db)
@@ -1158,7 +1204,7 @@ def vehicle_has_flagged_data(
         if str(grow["state"]) not in seen_grid_states:
             seen_grid_states.add(str(grow["state"]))
             frames.append(pd.DataFrame([grow]))
-        if p.dynamic_grid:
+        if p.dynamic_grid and p.grid_ef_override is None:
             proj = data["grid"][data["grid"]["scenario_type"].astype(str).str.lower() == "projected"]
             proj_new = proj[~proj["state"].isin(seen_grid_states)]
             if not proj_new.empty:
@@ -1350,7 +1396,13 @@ def export_glad_jsonld(
         vrow = get_vehicle_row(vid, data)
         res = lifecycle(vid, p, data)
         has_flag, flag_count = vehicle_has_flagged_data(vid, p, data)
-        ds_uuid = str(uuid.uuid5(_GLAD_UUID_NS, f"green-auto-india:{vid}:{p.state}:{p.dynamic_grid}"))
+        uuid_seed = (
+            f"green-auto-india:{vid}:{p.state}:{p.dynamic_grid}:"
+            f"{p.lifetime_km}:{p.battery_kwh}:{p.green_steel_share}:"
+            f"{p.battery_replacements}:{p.recycling_rate_override}:"
+            f"{p.real_world_factor}:{p.grid_ef_override}:{p.battery_ef_override}"
+        )
+        ds_uuid = str(uuid.uuid5(_GLAD_UUID_NS, uuid_seed))
         aq = calc_air_quality_cobenefit(vid, p, data)
 
         exchanges = [

@@ -74,7 +74,7 @@ $$E_{\text{eol}} = -\sum_{m \in \text{BOM}} m_i \cdot r_i \cdot CF_i \;-\; (1 + 
 ### Exact Piecewise Break-Even Distance (`break_even_km`)
 Evaluated from $x = 0$ initial build footprint $B_0 = E_{\text{materials}} + E_{\text{mfg}} + E_{\text{battery,init}} + E_{\text{logistics,init}}$ (excluding EoL credits), merging:
 1. Piecewise-constant use-phase slopes across 15 annual segments when `dynamic_grid=True` (or 1 segment when static), and
-2. Exact vertical step-jumps $+E_{\text{battery,init}}$ at evenly spaced distances $x_k = \frac{k}{r_{\text{repl}}+1} D_{\text{life}}$ ($k = 1,\dots,r_{\text{repl}}$).
+2. Exact vertical step-jumps $+(E_{\text{battery,init}} + E_{\text{logistics,batt\_in}})$ (pack production plus inbound replacement freight) at evenly spaced distances $x_k = \frac{k}{r_{\text{repl}}+1} D_{\text{life}}$ ($k = 1,\dots,r_{\text{repl}}$), ensuring exact conservation so cumulative emissions at $x = D_{\text{life}}$ equal $E_{\text{total}} - E_{\text{eol}}$ to machine precision.
 
 The solver walks backwards from the asymptotic tail $[t_{\text{last}}, +\infty)$ to return the **exact smallest permanent crossover distance** where $E_{\text{EV}}(x) \le E_{\text{Ref}}(x)$ for all $x \ge x^*$:
 - Returns `0.0` if EV starts at or below the reference vehicle at `0 km` and remains lower permanently.

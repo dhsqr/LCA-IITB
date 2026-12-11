@@ -158,18 +158,39 @@ def sensitivity(
         )
 
     # 1. Grid emission factor (kg CO2/kWh)
-    base_grid_ef = (
-        float(base_params.grid_ef_override)
-        if base_params.grid_ef_override is not None
-        else float(grid_row["value"])
-    )
-    p_lo = replace(base_params, grid_ef_override=max(0.0, base_grid_ef * lo_mult))
-    p_hi = replace(base_params, grid_ef_override=max(0.0, base_grid_ef * hi_mult))
-    _record(
-        "Grid Emission Factor (kg CO2/kWh)",
-        *_scale_vehicle_pair(ev_id, ice_id, p_lo, p_lo, data),
-        *_scale_vehicle_pair(ev_id, ice_id, p_hi, p_hi, data),
-    )
+    # When grid_ef_override is None, perturb a virtual driving state so OEM assembly
+    # electricity ('India Average') is never touched AND dynamic_grid=True still scales
+    # the perturbed state trajectory proportionally along CEA NEP.
+    if base_params.grid_ef_override is not None:
+        base_grid_ef = float(base_params.grid_ef_override)
+        p_lo = replace(base_params, grid_ef_override=max(0.0, base_grid_ef * lo_mult))
+        p_hi = replace(base_params, grid_ef_override=max(0.0, base_grid_ef * hi_mult))
+        _record(
+            "Grid Emission Factor (kg CO2/kWh)",
+            *_scale_vehicle_pair(ev_id, ice_id, p_lo, p_lo, data),
+            *_scale_vehicle_pair(ev_id, ice_id, p_hi, p_hi, data),
+        )
+    else:
+        base_grid_ef = float(grid_row["value"])
+        virtual_ef_state = "__sens_use_grid_state__"
+        ef_row_lo = grid_row.copy()
+        ef_row_lo["state"] = virtual_ef_state
+        ef_row_lo["value"] = max(0.0, base_grid_ef * lo_mult)
+        ef_row_hi = grid_row.copy()
+        ef_row_hi["state"] = virtual_ef_state
+        ef_row_hi["value"] = max(0.0, base_grid_ef * hi_mult)
+        grid_ef_lo = pd.concat([data["grid"], pd.DataFrame([ef_row_lo])], ignore_index=True)
+        grid_ef_hi = pd.concat([data["grid"], pd.DataFrame([ef_row_hi])], ignore_index=True)
+        p_ef = replace(base_params, state=virtual_ef_state)
+        _record(
+            "Grid Emission Factor (kg CO2/kWh)",
+            *_scale_vehicle_pair(
+                ev_id, ice_id, p_ef, p_ef, _copy_db_with(data, "grid", grid_ef_lo)
+            ),
+            *_scale_vehicle_pair(
+                ev_id, ice_id, p_ef, p_ef, _copy_db_with(data, "grid", grid_ef_hi)
+            ),
+        )
 
     # 2. Lifetime distance (km)
     if base_params.lifetime_km is not None:
@@ -515,11 +536,14 @@ def _draw_shared_environment(
         use_gen_arr = _sample_value(
             rng, base_gen, g_qual, n, low=0.0, zero_noise=zero_noise
         )
-        use_td_arr = _sample_value(
-            rng, float(grow["td_loss"]), g_qual, n, low=0.0, high=0.95, zero_noise=zero_noise
-        )
+        if str(grow["state"]) == mfg_state_name:
+            use_td_arr = mfg_td_arr
+        else:
+            use_td_arr = _sample_value(
+                rng, float(grow["td_loss"]), g_qual, n, low=0.0, high=0.95, zero_noise=zero_noise
+            )
 
-    if params.dynamic_grid:
+    if params.dynamic_grid and params.grid_ef_override is None:
         # Sample projected national grid knots with their own Pedigree quality scores
         nat_y0 = float(mfg_grid_row["year"])
         knot_ef: dict[float, np.ndarray] = {nat_y0: mfg_gen_arr}
@@ -1009,17 +1033,23 @@ def solve_decarbonization_targets(
     }
 
     # --- Part A: Target EV Lifecycle Intensity (g CO2e/km) ---
+    is_ev = str(ev_row["powertrain"]) == "EV"
     if target_ev_g_per_km is not None:
         if target_ev_g_per_km <= 0.0:
             raise ValueError("target_ev_g_per_km must be > 0")
         target_total_kg = (float(target_ev_g_per_km) / 1000.0) * km
         non_use_kg = cur_ev["total"] - cur_ev["use"]
+        already_met_g = bool(cur_ev["per_km_g"] <= target_ev_g_per_km + 1e-9)
 
-        # 1. Exact required Grid Generation EF (linear in grid_ef_override)
-        p_unit = replace(p, grid_ef_override=1.0)
-        use_at_unit_grid = engine.calc_use(ev_id, p_unit, data)
-        if use_at_unit_grid > 1e-12:
-            req_grid_ef = (target_total_kg - non_use_kg) / use_at_unit_grid
+        # 1. Exact required Grid Generation EF (only applicable to grid-charged EVs)
+        if is_ev:
+            p_unit = replace(p, grid_ef_override=1.0, dynamic_grid=False)
+            use_at_unit_grid = engine.calc_use(ev_id, p_unit, data)
+            req_grid_ef = (
+                (target_total_kg - non_use_kg) / use_at_unit_grid
+                if use_at_unit_grid > 1e-12
+                else None
+            )
         else:
             req_grid_ef = None
 
@@ -1030,17 +1060,31 @@ def solve_decarbonization_targets(
         tot_gs1 = engine.lifecycle(ev_id, p_gs1, data)["total"]
         max_steel_saving = tot_gs0 - tot_gs1
         if max_steel_saving > 1e-12:
-            req_gs_share = (tot_gs0 - target_total_kg) / max_steel_saving
+            raw_gs_share = (tot_gs0 - target_total_kg) / max_steel_saving
         else:
-            req_gs_share = None
+            raw_gs_share = None
         mat_map = dict(zip(data["materials"]["material_id"], data["materials"]["value"].astype(float)))
         steel_base_ef = mat_map.get("steel", 2.55)
         gs_base_ef = mat_map.get("green_steel", 0.70)
-        req_steel_ef = (
-            steel_base_ef - req_gs_share * (steel_base_ef - gs_base_ef)
-            if req_gs_share is not None
-            else steel_base_ef
-        )
+        steel_achievable = bool(raw_gs_share is not None and raw_gs_share <= 1.0 + 1e-9)
+        if raw_gs_share is None:
+            req_gs_share_out: Optional[float] = None
+            req_steel_ef_out: Optional[float] = round(steel_base_ef, 3)
+            steel_tier = _classify_green_steel_star(steel_base_ef)
+        elif raw_gs_share <= 0.0:
+            req_gs_share_out = 0.0
+            req_steel_ef_out = round(steel_base_ef, 3)
+            steel_tier = _classify_green_steel_star(steel_base_ef)
+        elif raw_gs_share <= 1.0 + 1e-9:
+            clamped_share = min(1.0, raw_gs_share)
+            req_gs_share_out = round(clamped_share * 100.0, 1)
+            raw_steel_ef = steel_base_ef - clamped_share * (steel_base_ef - gs_base_ef)
+            req_steel_ef_out = round(raw_steel_ef, 3)
+            steel_tier = _classify_green_steel_star(raw_steel_ef)
+        else:
+            req_gs_share_out = None
+            req_steel_ef_out = None
+            steel_tier = _classify_green_steel_star(0.0)
 
         # 3. Exact required Battery Production EF (kg CO2e/kWh)
         batt_scale_kwh = kwh * (1 + repl)
@@ -1051,14 +1095,25 @@ def solve_decarbonization_targets(
             else None
         )
 
-        # 4. Combined policy pathways
-        p_combo_2030 = replace(
-            p,
-            grid_ef_override=0.548,
-            green_steel_share=1.0,
-            battery_ef_override=45.0,
-            dynamic_grid=False,
-        )
+        # 4. Combined policy pathways (reads India Projected 2030 from DB if available)
+        has_proj_2030 = "India Projected 2030" in set(data["grid"]["state"].astype(str))
+        if has_proj_2030:
+            p_combo_2030 = replace(
+                p,
+                state="India Projected 2030",
+                grid_ef_override=None,
+                green_steel_share=1.0,
+                battery_ef_override=45.0,
+                dynamic_grid=False,
+            )
+        else:
+            p_combo_2030 = replace(
+                p,
+                grid_ef_override=0.548,
+                green_steel_share=1.0,
+                battery_ef_override=45.0,
+                dynamic_grid=False,
+            )
         p_combo_solar = replace(
             p,
             grid_ef_override=0.045,
@@ -1071,17 +1126,23 @@ def solve_decarbonization_targets(
 
         result["intensity_target"] = {
             "target_g_per_km": float(target_ev_g_per_km),
-            "already_met": bool(cur_ev["per_km_g"] <= target_ev_g_per_km + 1e-9),
-            "max_grid_gen_ef": round(req_grid_ef, 4) if req_grid_ef is not None else None,
-            "grid_alone_achievable": bool(req_grid_ef is not None and req_grid_ef >= 0.0),
-            "min_green_steel_share_pct": (
-                round(req_gs_share * 100.0, 1) if req_gs_share is not None else None
+            "already_met": already_met_g,
+            "max_grid_gen_ef": (
+                round(req_grid_ef, 4)
+                if (req_grid_ef is not None and req_grid_ef >= 0.0)
+                else None
             ),
-            "steel_alone_achievable": bool(req_gs_share is not None and req_gs_share <= 1.0),
-            "required_steel_ef_t_per_tfs": round(req_steel_ef, 3),
-            "required_green_steel_tier": _classify_green_steel_star(req_steel_ef),
+            "grid_alone_achievable": bool(req_grid_ef is not None and req_grid_ef >= 0.0),
+            "min_green_steel_share_pct": req_gs_share_out,
+            "steel_alone_achievable": steel_achievable,
+            "required_steel_ef_t_per_tfs": req_steel_ef_out,
+            "required_green_steel_tier": steel_tier,
             "max_steel_saving_g_per_km": round((max_steel_saving / km) * 1000.0, 2),
-            "max_battery_ef_kg_kwh": round(req_batt_ef, 2) if req_batt_ef is not None else None,
+            "max_battery_ef_kg_kwh": (
+                round(req_batt_ef, 2)
+                if (req_batt_ef is not None and req_batt_ef >= 0.0)
+                else None
+            ),
             "battery_alone_achievable": bool(req_batt_ef is not None and req_batt_ef >= 0.0),
             "combined_2030_re_g_per_km": round(combo_2030_g, 2),
             "combined_2030_meets_target": bool(combo_2030_g <= target_ev_g_per_km + 1e-9),
@@ -1097,16 +1158,21 @@ def solve_decarbonization_targets(
         already_met_be = cur_be is not None and cur_be <= t_be + 1e-9
 
         def _bisect_max_param(
-            make_params: Any, lo: float, hi: float
+            make_params: Any, lo: float, init_hi: float, max_hi: float
         ) -> Optional[float]:
             be_at_lo = engine.break_even_km(ev_id, ice_id, make_params(lo), data)
             if be_at_lo is None or be_at_lo > t_be + 1e-9:
                 return None
+            hi = init_hi
             be_at_hi = engine.break_even_km(ev_id, ice_id, make_params(hi), data)
+            # Dynamically expand upper bound until crossing occurs (never clamp silently!)
+            while be_at_hi is not None and be_at_hi <= t_be + 1e-9 and hi < max_hi:
+                hi = min(max_hi, hi * 2.0)
+                be_at_hi = engine.break_even_km(ev_id, ice_id, make_params(hi), data)
             if be_at_hi is not None and be_at_hi <= t_be + 1e-9:
                 return hi
             left, right = lo, hi
-            for _ in range(50):
+            for _ in range(55):
                 mid = 0.5 * (left + right)
                 be_m = engine.break_even_km(ev_id, ice_id, make_params(mid), data)
                 if be_m is not None and be_m <= t_be + 1e-9:
@@ -1115,11 +1181,23 @@ def solve_decarbonization_targets(
                     right = mid
             return left
 
-        req_be_grid = _bisect_max_param(
-            lambda g: replace(p, grid_ef_override=g), 0.0, 2.0
+        req_be_grid = (
+            _bisect_max_param(
+                lambda g: replace(p, grid_ef_override=g, dynamic_grid=False),
+                0.0,
+                2.0,
+                20.0,
+            )
+            if is_ev
+            else None
         )
         req_be_batt = (
-            _bisect_max_param(lambda b: replace(p, battery_ef_override=b), 0.0, 250.0)
+            _bisect_max_param(
+                lambda b: replace(p, battery_ef_override=b),
+                0.0,
+                250.0,
+                5000.0,
+            )
             if kwh > 0.0
             else None
         )

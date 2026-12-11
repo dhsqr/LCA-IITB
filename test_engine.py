@@ -403,16 +403,18 @@ def test_break_even_two_spaced_replacements_and_explicit_max_km(
     assert be_ka2 is not None
     assert 50000.0 < be_ka2 < 100000.0
 
-    # Verify exact crossover value matches (delta_build_0 + 1 * init_batt) / delta_slope
+    # Verify exact crossover value matches (delta_build_0 + 1 * (init_batt + repl_freight)) / delta_slope
     ev_b0 = engine.calc_build_footprint("ev_car_in", p_ka2, db)
     ice_b0 = engine.calc_build_footprint("petrol_car_in", p_ka2, db)
     init_batt = engine.calc_initial_battery("ev_car_in", p_ka2, db)
+    repl_freight = engine.calc_replacement_pack_logistics("ev_car_in", p_ka2, db)
+    per_jump = init_batt + repl_freight
     d_slope = engine.calc_use_per_km("petrol_car_in", p_ka2, db) - engine.calc_use_per_km(
         "ev_car_in", p_ka2, db
     )
-    assert math.isclose(be_ka2, (ev_b0 - ice_b0 + init_batt) / d_slope, rel_tol=1e-9)
+    assert math.isclose(be_ka2, (ev_b0 - ice_b0 + per_jump) / d_slope, rel_tol=1e-9)
 
-    # Curve emits two separate step-jumps at 50,000 km and 100,000 km
+    # Curve emits two separate step-jumps at 50,000 km and 100,000 km (each = pack + inbound freight)
     curve_out = engine.break_even_curve_data("ev_car_in", "petrol_car_in", p_ka2, db)
     assert curve_out["replacement_kms"] == [50000.0, 100000.0]
     curve = curve_out["curve"]
@@ -421,7 +423,7 @@ def test_break_even_two_spaced_replacements_and_explicit_max_km(
         assert len(j_rows) == 2
         assert math.isclose(
             float(j_rows["ev_kg_co2e"].iloc[1] - j_rows["ev_kg_co2e"].iloc[0]),
-            init_batt,
+            per_jump,
             rel_tol=1e-9,
         )
 
@@ -1264,3 +1266,260 @@ def test_streamlit_view2_delta_color_and_view5_sandbox_demos() -> None:
         at.button[btn_idx].click()
         at.run()
         assert not at.exception
+
+
+# ---------------------------------------------------------------------------
+# 8. Deep Adversarial Regression Tests (Review Fixes)
+# ---------------------------------------------------------------------------
+
+
+def test_fixed_grid_override_does_not_decay_under_dynamic_grid_and_preserves_sensitivity(
+    db: dict[str, pd.DataFrame],
+) -> None:
+    """Explicit grid_ef_override (e.g., 100% Rooftop Solar 0.045) stays constant under dynamic_grid=True."""
+    p_stat = Params(state="India Average", grid_ef_override=0.045, dynamic_grid=False)
+    p_dyn = Params(state="India Average", grid_ef_override=0.045, dynamic_grid=True)
+
+    # Rooftop solar must NOT decay along CEA's coal-grid schedule
+    assert math.isclose(
+        engine.calc_use("ev_car_in", p_stat, db),
+        engine.calc_use("ev_car_in", p_dyn, db),
+        rel_tol=1e-12,
+    )
+    sched = engine.get_dynamic_grid_schedule("India Average", p_dyn, db)
+    assert (sched["gen_ef"] == 0.045).all()
+
+    # Zero-noise Monte Carlo must match engine.lifecycle() identically for both
+    mc_dyn_ov = analysis.monte_carlo("ev_car_in", p_dyn, n=25, db=db, zero_noise=True)
+    det_dyn_ov = engine.lifecycle("ev_car_in", p_dyn, db)["total"]
+    assert math.isclose(float(mc_dyn_ov["p50"]), det_dyn_ov, rel_tol=1e-9)
+
+    # Sensitivity Grid EF with dynamic_grid=True (no override) still scales dynamically & isolates ICE
+    for st in ("India Average", "India Projected 2030"):
+        p_base = Params(state=st, dynamic_grid=True)
+        ev_base = engine.lifecycle("ev_car_in", p_base, db)["total"]
+        sens = analysis.sensitivity("ev_car_in", "petrol_suv_in", p_base, pct=0.2, db=db)
+        g_row = sens[sens["parameter"].str.contains("Grid Emission Factor")].iloc[0]
+        assert math.isclose(float(g_row["ice_total_low_kg"]), float(g_row["ice_total_high_kg"]), rel_tol=1e-12)
+        assert math.isclose(
+            0.5 * (float(g_row["ev_total_low_kg"]) + float(g_row["ev_total_high_kg"])),
+            ev_base,
+            rel_tol=1e-9,
+        )
+
+    # View 2 UI guard: selecting 100% Rooftop Solar disables Dynamic 15-Year Grid checkbox
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=20)
+    at.run()
+    at.sidebar.radio[0].set_value("2. Scenario lab")
+    at.run()
+    grid_sb = [sb for sb in at.selectbox if sb.label == "Charging Power Supply Preset"][0]
+    grid_sb.set_value("100% Rooftop Solar (0.045 kg CO₂/kWh)")
+    at.run()
+    assert not at.exception
+    dyn_cb = [cb for cb in at.checkbox if "Dynamic 15-Year" in cb.label][0]
+    assert dyn_cb.disabled is True
+    ev_m = [m for m in at.metric if m.label == "EV Lifecycle Total"][0]
+    assert "8.54 t" in ev_m.value
+
+
+def test_break_even_curve_exact_conservation_with_battery_replacements(
+    db: dict[str, pd.DataFrame],
+) -> None:
+    """Cumulative break-even curve at lifetime_km equals lifecycle()['total'] - lifecycle()['eol'] exactly."""
+    for dyn in (False, True):
+        for repl in (0, 1, 2):
+            p = Params(state="India Average", battery_replacements=repl, dynamic_grid=dyn)
+            lc = engine.lifecycle("ev_car_in", p, db)
+            cd = engine.break_even_curve_data("ev_car_in", "petrol_suv_in", p, db, max_km=150000.0)
+            curve_end = float(cd["curve"]["ev_kg_co2e"].iloc[-1])
+            assert math.isclose(curve_end, lc["total"] - lc["eol"], rel_tol=1e-9), (
+                f"Conservation gap for dyn={dyn}, repl={repl}: curve={curve_end} vs lc-eol={lc['total']-lc['eol']}"
+            )
+
+
+def test_outlier_detector_zero_false_positives_on_shipped_data_and_catches_typos(
+    db: dict[str, pd.DataFrame],
+) -> None:
+    """Outlier detector respects unit/class peers, catches constant-group typos, and handles non-RangeIndex."""
+    # 1. Shipped CSVs pass with zero false positives in sandbox audit
+    for tbl in ("grid", "vehicles", "bom", "materials", "transport"):
+        res = build_db.audit_csv_sandbox(tbl, db[tbl], base_tables=db)
+        assert res["valid"] is True
+        assert res["outliers"] == [], f"Unexpected false-positive outliers on shipped {tbl}: {res['outliers']}"
+
+    # 2. Constant peer group [1, 1, 1, 1, 1, 999] must catch the 999x typo!
+    df_const = pd.DataFrame(
+        {
+            "material_id": ["a", "b", "c", "d", "e", "typo"],
+            "category": ["metal"] * 6,
+            "unit": ["kg CO2e/kg"] * 6,
+            "value": [1.0, 1.0, 1.0, 1.0, 1.0, 999.0],
+        }
+    )
+    outs_const = build_db.detect_statistical_outliers("materials", df_const)
+    assert len(outs_const) == 1 and outs_const[0]["item"] == "typo"
+
+    # 3. Non-RangeIndex DataFrame reports true 1-indexed positional CSV row (row 2, not row 12)
+    df_nonrange = db["materials"].copy()
+    df_nonrange.index = [10, 20, 30, 40, 50, 60, 70, 80, 90]
+    df_nonrange.loc[10, "value"] = 55.0
+    outs_nr = build_db.detect_statistical_outliers("materials", df_nonrange)
+    assert any(o["item"] == "steel" and o["csv_row"] == 2 for o in outs_nr)
+
+
+def test_target_solver_hardening_non_ev_clean_grid_and_2030_td(
+    db: dict[str, pd.DataFrame],
+) -> None:
+    """Target solver rejects grid lever for non-EVs, expands upper bounds dynamically, and uses DB 2030 T&D."""
+    # 1. Non-EV (HEV) must NOT claim a grid EF lever
+    sol_hev = analysis.solve_decarbonization_targets(
+        "hev_car_in", "petrol_suv_in", Params(), target_ev_g_per_km=120.0, target_break_even_km=30000.0, db=db
+    )
+    assert sol_hev["intensity_target"]["max_grid_gen_ef"] is None
+    assert sol_hev["intensity_target"]["grid_alone_achievable"] is False
+    assert sol_hev["break_even_target"]["max_grid_gen_ef"] is None
+    assert sol_hev["break_even_target"]["grid_alone_achievable"] is False
+
+    # 2. Clean state (Himachal Pradesh) expands battery EF search beyond 250 kg/kWh (never caps silently)
+    sol_hp = analysis.solve_decarbonization_targets(
+        "ev_car_in", "petrol_suv_in", Params(state="Himachal Pradesh"), target_ev_g_per_km=120.0, target_break_even_km=100000.0, db=db
+    )
+    assert sol_hp["break_even_target"]["max_battery_ef_kg_kwh"] > 250.0
+    assert sol_hp["intensity_target"]["min_green_steel_share_pct"] == 0.0
+
+    # 3. Deep unachievable steel-only target never reports negative tCO2e/tfs
+    sol_deep = analysis.solve_decarbonization_targets(
+        "ev_car_in", "petrol_suv_in", Params(state="India Average"), target_ev_g_per_km=120.0, db=db
+    )
+    assert sol_deep["intensity_target"]["steel_alone_achievable"] is False
+    assert sol_deep["intensity_target"]["required_steel_ef_t_per_tfs"] is None
+
+    # 4. 2030 combined package uses India Projected 2030's own DB T&D loss (invariant to starting state)
+    sol_jh = analysis.solve_decarbonization_targets(
+        "ev_car_in", "petrol_suv_in", Params(state="Jharkhand"), target_ev_g_per_km=120.0, db=db
+    )
+    assert math.isclose(
+        sol_jh["intensity_target"]["combined_2030_re_g_per_km"],
+        sol_deep["intensity_target"]["combined_2030_re_g_per_km"],
+        rel_tol=1e-9,
+    )
+
+
+def test_cng_drop_in_vehicle_and_hardened_sqlite_ddl_and_glad_uuids(
+    db: dict[str, pd.DataFrame], tmp_path: Path
+) -> None:
+    """CNG drop-in vehicle works end-to-end; SQLite DDL enforces domain CHECKs; GLAD UUIDs vary by Params."""
+    import contextlib
+    import sqlite3
+
+    # 1. Hardened SQLite DDL rejects invalid EoL > 1, fuels WTW mismatch, and EV with battery_kwh == 0
+    out_db = tmp_path / "hard_ddl.db"
+    build_db.build_database(DATA_DIR, out_db, verbose=False)
+    with contextlib.closing(sqlite3.connect(out_db)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO eol (material_id, recycling_credit_factor, value, unit, year, geography, source_id, quality, type, notes) "
+                "VALUES ('bad_eol', 1.0, 1.5, 'fraction', 2025, 'India', 'CPCB_ELV_2025', 3, 'adapted', '')"
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO fuels (fuel_id, fuel_name, ttw_value, wtt_value, value, unit, year, geography, source_id, quality, type, notes) "
+                "VALUES ('bad_fuel', 'Bad', 2.0, 0.5, 9.0, 'kg CO2e/L', 2024, 'India', 'ICCT_INDIA_PV_2021', 3, 'adapted', '')"
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO vehicles (vehicle_id, vehicle_name, vehicle_class, powertrain, fuel_id, kerb_mass_kg, battery_kwh, default_lifetime_km, real_world_factor, value, unit, year, geography, source_id, quality, type, notes) "
+                "VALUES ('bad_ev', 'BadEV', 'passenger_car', 'EV', 'electricity', 1200, 0.0, 150000, 1.18, 13.5, 'kWh/100km', 2024, 'India', 'ICCT_INDIA_PV_2021', 3, 'adapted', '')"
+            )
+
+    # 2. GLAD JSON-LD UUIDs differ when scenario levers (green_steel_share / battery_ef_override) differ
+    g1 = engine.export_glad_jsonld(["ev_car_in"], Params(green_steel_share=0.0), db)
+    g2 = engine.export_glad_jsonld(["ev_car_in"], Params(green_steel_share=1.0), db)
+    assert g1["datasets"][0]["dataSetInformation"]["UUID"] != g2["datasets"][0]["dataSetInformation"]["UUID"]
+
+    # 3. CNG drop-in vehicle end-to-end
+    cng_dir = _copy_data_dir(tmp_path / "cng")
+    veh = pd.read_csv(cng_dir / "vehicles.csv")
+    cng_v = veh[veh["vehicle_id"] == "petrol_car_in"].iloc[0].copy()
+    cng_v["vehicle_id"] = "cng_car_in"
+    cng_v["vehicle_name"] = "Indian CNG Hatchback"
+    cng_v["fuel_id"] = "cng"
+    cng_v["kerb_mass_kg"] = 1110.0
+    cng_v["value"] = 3.80
+    cng_v["unit"] = "kg/100km"
+    pd.concat([veh, pd.DataFrame([cng_v])], ignore_index=True).to_csv(cng_dir / "vehicles.csv", index=False)
+
+    bom = pd.read_csv(cng_dir / "bom.csv")
+    cng_b = bom[bom["vehicle_id"] == "petrol_car_in"].copy()
+    cng_b["vehicle_id"] = "cng_car_in"
+    cng_b.loc[cng_b["material_id"] == "steel", "value"] = cng_b.loc[cng_b["material_id"] == "steel", "value"].astype(float) + 60.0
+    pd.concat([bom, cng_b], ignore_index=True).to_csv(cng_dir / "bom.csv", index=False)
+
+    cng_db_path = tmp_path / "cng.db"
+    build_db.build_database(cng_dir, cng_db_path, verbose=False)
+    cng_db = engine.load_db(cng_db_path)
+    res_cng = engine.lifecycle("cng_car_in", Params(), cng_db)
+    assert res_cng["use"] > 0.0 and res_cng["total"] > 0.0
+    mc_cng = analysis.compare_monte_carlo("ev_car_in", "cng_car_in", Params(), n=100, db=cng_db)
+    assert 0.0 <= mc_cng["prob_ev_beats_ice"] <= 1.0
+
+
+def test_minimal_legacy_csv_renders_all_8_views_and_sandbox_and_policy_cleanly(
+    tmp_path: Path,
+) -> None:
+    """Minimal legacy Pushkar CSVs (no optional cols, no Andhra Pradesh, zero state rows) never crash any view."""
+    from streamlit.testing.v1 import AppTest
+
+    min_dir = _copy_data_dir(tmp_path / "min_legacy")
+    veh = pd.read_csv(min_dir / "vehicles.csv").drop(columns=["nox_mg_per_km", "pm25_mg_per_km"], errors="ignore")
+    veh = veh[~veh["vehicle_id"].isin(["petrol_suv_in", "hev_car_in"])]
+    veh.to_csv(min_dir / "vehicles.csv", index=False)
+
+    bom = pd.read_csv(min_dir / "bom.csv").drop(columns=["component"], errors="ignore")
+    bom = bom[bom["vehicle_id"].isin(veh["vehicle_id"])]
+    bom.to_csv(min_dir / "bom.csv", index=False)
+
+    # Keep ONLY India Average (0 state rows!) to test extreme minimal grid fallback
+    grid = pd.read_csv(min_dir / "grid.csv")
+    grid = grid[grid["state"] == "India Average"]
+    grid.to_csv(min_dir / "grid.csv", index=False)
+
+    bm = pd.read_csv(min_dir / "benchmarks.csv")
+    bm = bm[bm["state"] == "India Average"]
+    bm.to_csv(min_dir / "benchmarks.csv", index=False)
+
+    min_db = tmp_path / "min_legacy.db"
+    build_db.build_database(min_dir, min_db, verbose=False)
+
+    snippet = (
+        f"from pathlib import Path\n"
+        f"import app\n"
+        f"app.DEFAULT_DB_PATH = Path({str(min_db)!r})\n"
+        f"app.main()\n"
+    )
+    at = AppTest.from_string(snippet, default_timeout=25)
+    at.run()
+    assert not at.exception, f"Initial load failed on minimal legacy DB: {at.exception}"
+
+    for view_name in (
+        "1. Vehicle comparison",
+        "2. Scenario lab",
+        "3. State map",
+        "4. Break-even chart",
+        "5. Data explorer",
+        "6. Export",
+        "7. Policy & target studio",
+        "8. Docs, case study & roadmap",
+    ):
+        at.sidebar.radio[0].set_value(view_name)
+        at.run()
+        assert not at.exception, f"View {view_name!r} crashed on minimal legacy DB: {at.exception}"
+        if view_name == "5. Data explorer":
+            # All 4 sandbox buttons (Valid, Bad, Outlier, Reset) must execute cleanly!
+            for idx in range(min(4, len(at.button))):
+                at.button[idx].click()
+                at.run()
+                assert not at.exception, f"View 5 sandbox button {idx} crashed on minimal legacy DB: {at.exception}"

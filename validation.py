@@ -136,16 +136,22 @@ def _explain_gap(
             f"ARAI+{rwf_pct:.0f}% real-world fuel gap, and explicit Indian ELV scrap metal credits."
         )
     if bid == "TERI_PV_EV_REDUCTION":
+        dyn_cmp = (
+            "exceeding"
+            if dyn_result > published_value
+            else ("matching" if abs(dyn_result - published_value) < 0.05 else "below")
+        )
         return (
             f"{prefix} ({our_result:.1f}% vs {published_value:.1f}%): static {grid_yr} "
             f"{state} grid ({grid_ef:.3f} kg CO2/kWh, {td_pct:.0f}% T&D) vs compact hatchback "
-            f"baseline; switching to our 15-year CEA NEP dynamic grid raises reduction to "
-            f"{dyn_result:.1f}% (exceeding TERI's 18.0% baseline)."
+            f"baseline; switching to our 15-year CEA NEP dynamic grid yields "
+            f"{dyn_result:.1f}% ({dyn_cmp} TERI's {published_value:.1f}% baseline)."
         )
     if bid == "ITF_INDIA_2W_PETROL":
+        v_unit = str(vrow["unit"])
         return (
             f"{prefix}: applies the {rwf:.2f}x real-world fuel gap on top of ARAI "
-            f"scooter economy ({float(vrow['value']):.2f} L/100km) and Indian steel/aluminium factors."
+            f"scooter economy ({float(vrow['value']):.2f} {v_unit}) and Indian steel/aluminium factors."
         )
     if bid == "ICCT_INDIA_2W_EV":
         brow = engine.get_battery_row(str(vrow["vehicle_class"]), db)
