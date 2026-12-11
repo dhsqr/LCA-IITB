@@ -4,15 +4,14 @@ Run locally offline with:
     streamlit run app.py
 
 Implements all six views required by GreenAutoIndia_Code_Specification.pdf
-plus two contest-winning Round 2 modules:
+plus our Policy & Target Studio module:
   1. Vehicle comparison (stacked lifecycle bars, t/g-per-km toggle, dynamic grid, MC P50 CI, optional component & air-quality panels)
   2. Scenario lab (live Params incl. Grid/Solar & Local-vs-Imported Battery levers, Tornado, CRN P(EV<ICE) & Spearman attribution)
-  3. State map (18-state offline rankings + automatic offline GeoJSON choropleth with explicit dark-red 'Never Breaks Even' category)
+  3. State map (side-by-side 100% offline India State Heatmap Choropleth + sorted state ranking bar chart)
   4. Break-even chart (exact piecewise cumulative CO2e vs km with battery replacement step-jumps & Dynamic 15-Year Grid)
   5. Data explorer (provenance table with secondary numeric audit columns, Static vs Dynamic Slide 12 validation, Mass Balance, Live CSV Sandbox)
   6. Export (one-click CSV downloads, Competition Rule 6 Disclosure CSV/MD & GLAD/ILCD JSON-LD)
   7. Policy & target studio (Inverse Decarbonization Target Solver + MHI PM E-DRIVE Carbon-Abatement ROI Allocator)
-  8. Docs, case study & roadmap (in-app viewer for Methodology, Case Study, Scalability Roadmap, R1->R2 Evolution & Rule 6)
 """
 
 from __future__ import annotations
@@ -646,8 +645,13 @@ def render_view_1_comparison(db: dict[str, pd.DataFrame], db_path_str: str) -> N
             v for v in ref_sel if str(engine.get_vehicle_row(v, db)["vehicle_class"]) == ev_cls
         ]
         if same_cls_refs:
-            prob_items: list[str] = []
-            for r_vid in same_cls_refs[:3]:
+            ev_name = str(engine.get_vehicle_row(ev_first, db)["vehicle_name"])
+            st.markdown(
+                f"**Correlated Monte Carlo Certainty** — *{ev_name}* "
+                "(Common Random Numbers, n = 1,000)"
+            )
+            mc_cols = st.columns(len(same_cls_refs[:3]))
+            for col_card, r_vid in zip(mc_cols, same_cls_refs[:3]):
                 cm = cached_compare_monte_carlo(
                     db_path_str,
                     ev_first,
@@ -665,15 +669,15 @@ def render_view_1_comparison(db: dict[str, pd.DataFrame], db_path_str: str) -> N
                     1000,
                 )
                 r_name = str(engine.get_vehicle_row(r_vid, db)["vehicle_name"])
-                prob_items.append(
-                    f"**vs. {r_name}:** `P(EV < Ref) = {cm['prob_ev_beats_ice_pct']:.1f}%` "
-                    f"(90% CI net savings: `{cm['savings_p5_t']:+.2f}` to `{cm['savings_p95_t']:+.2f} t CO₂e`)"
+                col_card.metric(
+                    label=f"vs. {r_name}",
+                    value=f"{cm['prob_ev_beats_ice_pct']:.1f}% EV Win",
+                    delta=(
+                        f"90% CI: {cm['savings_p5_t']:+.2f} to "
+                        f"{cm['savings_p95_t']:+.2f} t CO₂e"
+                    ),
+                    delta_color="off",
                 )
-            st.info(
-                f"**Correlated Monte Carlo Certainty (Common Random Numbers, n=1,000) — "
-                f"{engine.get_vehicle_row(ev_first, db)['vehicle_name']}:** "
-                + "  |  ".join(prob_items)
-            )
 
     # Stage breakdown table
     display_df = pd.DataFrame(
@@ -1221,6 +1225,8 @@ STATE_NAME_ALIASES: dict[str, str] = {
     "jammu and kashmir": "jammu & kashmir",
     "andaman and nicobar": "andaman & nicobar islands",
     "andaman and nicobar islands": "andaman & nicobar islands",
+    "arunanchal pradesh": "arunachal pradesh",
+    "dadara and nagar havelli": "dadra and nagar haveli",
     "telengana": "telangana",
     "chhatisgarh": "chhattisgarh",
     "tamilnadu": "tamil nadu",
@@ -1353,10 +1359,44 @@ def _build_offline_choropleth(
         )
 
     fig.update_geos(fitbounds="locations", visible=False)
+    # Render unmodeled states/UTs from GeoJSON in soft neutral gray so India's full outline stays intact
+    modeled_norms = set(df_norm["_norm_state"].tolist())
+    unmodeled_norms: list[str] = []
+    unmodeled_names: list[str] = []
+    prop_raw_key = next(
+        (k for k in ("ST_NM", "st_nm", "NAME_1", "name", "state") if geo_norm.get("features") and k in geo_norm["features"][0].get("properties", {})),
+        "_norm_state",
+    )
+    for feat in geo_norm.get("features", []):
+        props = feat.get("properties", {})
+        ns = props.get("_norm_state", "")
+        if ns and ns not in modeled_norms:
+            unmodeled_norms.append(ns)
+            unmodeled_names.append(str(props.get(prop_raw_key, ns.title())))
+    if unmodeled_norms:
+        fig.add_trace(
+            go.Choropleth(
+                geojson=geo_norm,
+                locations=unmodeled_norms,
+                featureidkey=norm_key,
+                z=[0.0] * len(unmodeled_norms),
+                colorscale=[[0.0, "#E5E7EB"], [1.0, "#E5E7EB"]],
+                showscale=False,
+                name="Not Yet Modeled in grid.csv",
+                showlegend=True,
+                text=unmodeled_names,
+                hovertemplate=(
+                    "<b>%{text}</b><br>"
+                    "Not yet modeled in grid.csv<extra></extra>"
+                ),
+            )
+        )
+
     fig.update_layout(
         margin=dict(t=45, b=10, l=10, r=10),
-        height=520,
+        height=540,
         paper_bgcolor="white",
+        legend=dict(orientation="h", yanchor="bottom", y=-0.05, xanchor="center", x=0.5),
     )
     return fig
 
@@ -1436,7 +1476,8 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
         dynamic_grid=dynamic_grid,
     )
 
-    # Automatic offline choropleth if verified local GeoJSON exists in data/
+    choro: go.Figure | None = None
+    choro_attribution = ""
     if GEOJSON_PATH.exists():
         try:
             geojson = json.loads(GEOJSON_PATH.read_text(encoding="utf-8"))
@@ -1457,13 +1498,11 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
                 choro = _build_offline_choropleth(
                     geo_norm, df_norm, norm_key, color_map[metric_choice], metric_choice
                 )
-                st.plotly_chart(choro, width="stretch")
-                attribution = (
+                choro_attribution = (
                     GEOJSON_ATTRIBUTION_PATH.read_text(encoding="utf-8").strip()
                     if GEOJSON_ATTRIBUTION_PATH.exists()
                     else "Local offline GeoJSON (data/india_states.geojson)"
                 )
-                st.caption(f"Map boundary attribution: {attribution}")
         except Exception as exc:
             st.warning(
                 f"Could not render local GeoJSON ({exc}); showing offline state ranking chart below."
@@ -1482,7 +1521,9 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
             unsafe_allow_html=True,
         )
 
-    # Crisp 100% offline sorted horizontal bar chart
+    # Build crisp 100% offline sorted horizontal bar chart
+    bar_fig: go.Figure | None = None
+    unreachable = pd.DataFrame()
     if metric_choice == "Break-Even Distance (km)":
         ev_life = float(engine.get_vehicle_row(ev_id, db)["default_lifetime_km"])
         plot_df = state_df.copy()
@@ -1493,13 +1534,13 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
         unreachable = plot_df[~plot_df["is_reachable"]]
 
         if not reachable.empty:
-            fig = go.Figure()
+            bar_fig = go.Figure()
             colors = [
                 "#2A9D8F" if km <= ev_life else "#E9C46A"
                 for km in reachable["break_even_km"]
             ]
             max_x = max(float(reachable["break_even_km"].max()), ev_life)
-            fig.add_trace(
+            bar_fig.add_trace(
                 go.Bar(
                     y=reachable["state"],
                     x=reachable["break_even_km"],
@@ -1513,29 +1554,22 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
                     ),
                 )
             )
-            fig.add_vline(
+            bar_fig.add_vline(
                 x=ev_life,
                 line_dash="dash",
                 line_color="#1B263B",
                 annotation_text=f"Vehicle Lifetime ({ev_life:,.0f} km)",
                 annotation_position="top right",
             )
-            fig.update_layout(
+            bar_fig.update_layout(
                 title=f"Carbon Break-Even Distance by State ({label_map[ev_id]} vs {label_map[ice_id]})",
                 template="plotly_white",
                 xaxis_title="Break-Even Distance (km)",
-                xaxis=dict(range=[0.0, max_x * 1.20 if max_x > 0 else 10000.0]),
+                xaxis=dict(range=[0.0, max_x * 1.22 if max_x > 0 else 10000.0]),
                 yaxis_title="",
                 yaxis=dict(automargin=True),
-                height=max(440, 29 * len(reachable) + 120),
+                height=max(540, 29 * len(reachable) + 120),
                 margin=dict(t=55, b=50, l=25, r=95),
-            )
-            st.plotly_chart(fig, width="stretch")
-        if not unreachable.empty:
-            st.error(
-                "States where EV **never breaks even** (EV use-phase CO₂e/km ≥ Ref use-phase CO₂e/km): **"
-                + ", ".join(unreachable["state"].tolist())
-                + "**"
             )
     else:
         col_map = {
@@ -1554,7 +1588,7 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
         x_lo = min(0.0, min_v) - 0.16 * span
         x_hi = max(0.0, max_v) + 0.18 * span
 
-        fig = go.Figure(
+        bar_fig = go.Figure(
             go.Bar(
                 y=plot_df["state"],
                 x=plot_df[col_name],
@@ -1569,18 +1603,37 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
                 ),
             )
         )
-        fig.add_vline(x=0, line_width=1.5, line_color="#1B263B")
-        fig.update_layout(
+        bar_fig.add_vline(x=0, line_width=1.5, line_color="#1B263B")
+        bar_fig.update_layout(
             title=f"{metric_choice} by State / Grid Scenario",
             template="plotly_white",
             xaxis_title=f"{metric_choice} (positive = EV cleaner than Reference)",
             xaxis=dict(range=[x_lo, x_hi]),
             yaxis_title="",
             yaxis=dict(automargin=True),
-            height=max(500, 28 * len(plot_df) + 120),
+            height=max(540, 28 * len(plot_df) + 120),
             margin=dict(t=55, b=50, l=25, r=105),
         )
-        st.plotly_chart(fig, width="stretch")
+
+    if choro is not None and bar_fig is not None:
+        col_map_viz, col_bar_viz = st.columns([1.05, 1.0])
+        with col_map_viz:
+            st.plotly_chart(choro, width="stretch")
+            st.caption(f"Map boundary attribution: {choro_attribution}")
+        with col_bar_viz:
+            st.plotly_chart(bar_fig, width="stretch")
+    elif choro is not None:
+        st.plotly_chart(choro, width="stretch")
+        st.caption(f"Map boundary attribution: {choro_attribution}")
+    elif bar_fig is not None:
+        st.plotly_chart(bar_fig, width="stretch")
+
+    if not unreachable.empty:
+        st.error(
+            "States where EV **never breaks even** (EV use-phase CO₂e/km ≥ Ref use-phase CO₂e/km): **"
+            + ", ".join(unreachable["state"].tolist())
+            + "**"
+        )
 
     st.subheader("State-by-State Summary Table")
     tbl = pd.DataFrame(
@@ -2762,41 +2815,6 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
         st.dataframe(pm_df, width="stretch", hide_index=True)
 
 
-def render_view_8_docs_roadmap() -> None:
-    st.header("8. Official Round 2 Deliverables: Methodology, Case Study & Roadmap")
-    st.caption(
-        "Built-in 100% offline viewer for the three official written Round 2 deliverables, "
-        "mandatory Round 1 → Round 2 Evolution Walkthrough, and Competition Rule 6 Disclosures."
-    )
-
-    t_meth, t_case, t_road, t_r6 = st.tabs(
-        [
-            "Methodology (ISO 14040/44)",
-            "Demonstration Case Study",
-            "Scalability Roadmap & R1→R2 Evolution",
-            "Competition Rule 6 Disclosure",
-        ]
-    )
-
-    def _render_md_file(filename: str) -> None:
-        fp = PROJECT_DIR / filename
-        if fp.exists():
-            st.markdown(fp.read_text(encoding="utf-8"))
-        else:
-            st.warning(f"Document `{filename}` not found in `{PROJECT_DIR}`.")
-
-    with t_meth:
-        _render_md_file("METHODOLOGY.md")
-    with t_case:
-        _render_md_file("CASE_STUDY.md")
-    with t_road:
-        _render_md_file("SCALABILITY_ROADMAP.md")
-    with t_r6:
-        r6_df = _build_rule6_disclosure_df()
-        st.markdown(_build_rule6_disclosure_md(r6_df))
-        st.dataframe(r6_df, width="stretch", hide_index=True)
-
-
 def main() -> None:
     _configure_page()
     st.sidebar.title("🌿 Green Auto India")
@@ -2824,21 +2842,18 @@ def main() -> None:
             "5. Data explorer",
             "6. Export",
             "7. Policy & target studio",
-            "8. Docs, case study & roadmap",
         ],
     )
 
     st.sidebar.divider()
-    st.sidebar.markdown(
-        f"**Database Snapshot (Slide 3)**\n"
-        f"- LCI inventory rows: **{summary['lci_inventory_rows']}**\n"
-        f"- Slide 12 benchmarks: **{summary['benchmarks']}**\n"
-        f"- Materials & processes: **{summary['materials_and_processes']}**\n"
-        f"- Vehicles (ICE/HEV/EV): **{summary['vehicles']}**\n"
-        f"- Grid states / total: **{summary['grid_states']} / {summary['grid_total']}**\n"
-        f"- Open sources: **{summary['sources']}**\n"
-        f"- Flagged (synthetic/Q≤2): **{summary['flagged_low_quality_or_synthetic']}**"
-    )
+    st.sidebar.subheader("Database Snapshot (Slide 3)")
+    sb1, sb2 = st.sidebar.columns(2)
+    sb1.metric("LCI Rows", summary["lci_inventory_rows"])
+    sb2.metric("Benchmarks", summary["benchmarks"])
+    sb1.metric("Vehicles", summary["vehicles"])
+    sb2.metric("Grid States", f"{summary['grid_states']}/{summary['grid_total']}")
+    sb1.metric("Open Sources", summary["sources"])
+    sb2.metric("Flagged (Q≤2)", summary["flagged_low_quality_or_synthetic"])
     st.sidebar.caption("100% local offline execution • Open data only (zero ecoinvent)")
 
     if view == "1. Vehicle comparison":
@@ -2855,8 +2870,6 @@ def main() -> None:
         render_view_6_export(db, db_path_str)
     elif view == "7. Policy & target studio":
         render_view_7_policy_studio(db)
-    elif view == "8. Docs, case study & roadmap":
-        render_view_8_docs_roadmap()
 
 
 if __name__ == "__main__":
