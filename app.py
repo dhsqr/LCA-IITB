@@ -645,8 +645,13 @@ def render_view_1_comparison(db: dict[str, pd.DataFrame], db_path_str: str) -> N
             v for v in ref_sel if str(engine.get_vehicle_row(v, db)["vehicle_class"]) == ev_cls
         ]
         if same_cls_refs:
-            prob_items: list[str] = []
-            for r_vid in same_cls_refs[:3]:
+            ev_name = str(engine.get_vehicle_row(ev_first, db)["vehicle_name"])
+            st.markdown(
+                f"**Correlated Monte Carlo Certainty** — *{ev_name}* "
+                "(Common Random Numbers, n = 1,000)"
+            )
+            mc_cols = st.columns(len(same_cls_refs[:3]))
+            for col_card, r_vid in zip(mc_cols, same_cls_refs[:3]):
                 cm = cached_compare_monte_carlo(
                     db_path_str,
                     ev_first,
@@ -664,15 +669,15 @@ def render_view_1_comparison(db: dict[str, pd.DataFrame], db_path_str: str) -> N
                     1000,
                 )
                 r_name = str(engine.get_vehicle_row(r_vid, db)["vehicle_name"])
-                prob_items.append(
-                    f"**vs. {r_name}:** `P(EV < Ref) = {cm['prob_ev_beats_ice_pct']:.1f}%` "
-                    f"(90% CI net savings: `{cm['savings_p5_t']:+.2f}` to `{cm['savings_p95_t']:+.2f} t CO₂e`)"
+                col_card.metric(
+                    label=f"vs. {r_name}",
+                    value=f"{cm['prob_ev_beats_ice_pct']:.1f}% EV Win",
+                    delta=(
+                        f"90% CI: {cm['savings_p5_t']:+.2f} to "
+                        f"{cm['savings_p95_t']:+.2f} t CO₂e"
+                    ),
+                    delta_color="off",
                 )
-            st.info(
-                f"**Correlated Monte Carlo Certainty (Common Random Numbers, n=1,000) — "
-                f"{engine.get_vehicle_row(ev_first, db)['vehicle_name']}:** "
-                + "  |  ".join(prob_items)
-            )
 
     # Stage breakdown table
     display_df = pd.DataFrame(
