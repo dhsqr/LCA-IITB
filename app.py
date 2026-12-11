@@ -78,7 +78,7 @@ def _configure_page() -> None:
     """Apply Streamlit page config and offline CSS styling inside main()."""
     st.set_page_config(
         page_title="Green Auto India — Automotive LCA Prototype",
-        page_icon="🌿",
+        page_icon="⚡",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -908,10 +908,10 @@ def render_view_2_scenario_lab(db: dict[str, pd.DataFrame], db_path_str: str) ->
         battery_replacements = int(
             st.radio(
                 "Battery Replacements Over Lifetime",
-                options=[0, 1, 2],
+                options=[0, 1, 2, 3, 4, 5],
                 index=0,
                 horizontal=True,
-                help="1 replacement occurs at mid-life (lifetime_km / 2); 2 replacements occur at 1/3 and 2/3 of lifetime.",
+                help="Replacements are spaced evenly across lifetime (e.g., 1 at 1/2, 2 at 1/3 & 2/3, up to 5).",
             )
         )
         batt_preset = st.selectbox(
@@ -1427,7 +1427,7 @@ def render_view_3_state_map(db: dict[str, pd.DataFrame]) -> None:
     with c4:
         include_non_states = st.checkbox("Include India Avg & 2030/2040", value=True)
         dynamic_grid = st.checkbox("Dynamic 15-Yr Grid (CEA NEP)", value=False, key="map_dyn")
-        batt_repl = st.selectbox("Battery replacements", [0, 1, 2], index=0, key="map_repl")
+        batt_repl = st.selectbox("Battery replacements", [0, 1, 2, 3, 4, 5], index=0, key="map_repl")
 
     _check_cross_class_warning(ev_id, ice_id, db)
 
@@ -1677,7 +1677,7 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
         )
     with o2:
         batt_repl = int(
-            st.radio("Battery Replacements", [0, 1, 2], index=0, horizontal=True, key="be_repl")
+            st.radio("Battery Replacements", [0, 1, 2, 3, 4, 5], index=0, horizontal=True, key="be_repl")
         )
     with o3:
         green_steel_pct = st.slider("Green Steel Share (%)", 0, 100, 0, 10, key="be_gs")
@@ -2768,7 +2768,7 @@ def render_view_7_policy_studio(db: dict[str, pd.DataFrame]) -> None:
 
 def main() -> None:
     _configure_page()
-    st.sidebar.title("🌿 Green Auto India")
+    st.sidebar.title("Green Auto India")
     st.sidebar.caption("India-Specific Automotive LCA Prototype\nTeam Energy Spartans (IIPE)")
 
     db_path = DEFAULT_DB_PATH
