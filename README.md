@@ -113,3 +113,4 @@ All 22 sources in `data/sources.csv` are open/published Indian government, think
 ### AI Assistance Disclosure
 - **Round 1 Conceptual Diagrams (Figures 1–5 in Round 1 submission):** Google Gemini (illustrative architecture/conceptual diagrams only; no fabricated results).
 - **Round 2 Code Prototyping & Documentation Assistance:** AI coding assistant (Antigravity) used under Energy Spartans team supervision to scaffold Python modules, SQLite DDL/validators, analytical solvers, unit tests, and documentation. All LCA formulas, Indian policy citations, regulatory accuracy checks, and numerical results were audited and verified by Team Energy Spartans.
+# LCA---india-specific
