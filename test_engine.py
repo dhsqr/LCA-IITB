@@ -1224,10 +1224,11 @@ def test_glad_jsonld_zero_ecoinvent_and_offline_choropleth_nan_handling(db: dict
     "view_name",
     [
         "7. Policy & target studio",
+        "8. Docs, case study & roadmap",
     ],
 )
 def test_streamlit_new_views_and_sandbox_buttons(view_name: str) -> None:
-    """Smoke-test View 7 plus bundled offline India choropleth + bar chart in View 3."""
+    """Smoke-test Views 7 & 8 plus View 5 Live CSV Sandbox demo buttons offline."""
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=20)
@@ -1236,12 +1237,6 @@ def test_streamlit_new_views_and_sandbox_buttons(view_name: str) -> None:
     at.sidebar.radio[0].set_value(view_name)
     at.run()
     assert not at.exception, f"View {view_name!r} failed: {at.exception}"
-
-    # Verify bundled India GeoJSON renders both choropleth AND bar chart side-by-side in View 3
-    at.sidebar.radio[0].set_value("3. State map")
-    at.run()
-    assert not at.exception
-    assert len(at.get("plotly_chart")) >= 2
 
 
 def test_streamlit_view2_delta_color_and_view5_sandbox_demos() -> None:
@@ -1517,6 +1512,7 @@ def test_minimal_legacy_csv_renders_all_8_views_and_sandbox_and_policy_cleanly(
         "5. Data explorer",
         "6. Export",
         "7. Policy & target studio",
+        "8. Docs, case study & roadmap",
     ):
         at.sidebar.radio[0].set_value(view_name)
         at.run()

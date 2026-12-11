@@ -1,1 +1,0 @@
-DataMeet India Community (MIT License, github.com/datameet/maps) — simplified offline Survey-of-India boundary GeoJSON
