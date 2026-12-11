@@ -1328,7 +1328,7 @@ def test_break_even_curve_exact_conservation_with_battery_replacements(
 ) -> None:
     """Cumulative break-even curve at lifetime_km equals lifecycle()['total'] - lifecycle()['eol'] exactly."""
     for dyn in (False, True):
-        for repl in (0, 1, 2):
+        for repl in (0, 1, 2, 3, 4, 5):
             p = Params(state="India Average", battery_replacements=repl, dynamic_grid=dyn)
             lc = engine.lifecycle("ev_car_in", p, db)
             cd = engine.break_even_curve_data("ev_car_in", "petrol_suv_in", p, db, max_km=150000.0)
@@ -1521,3 +1521,49 @@ def test_minimal_legacy_csv_renders_all_8_views_and_sandbox_and_policy_cleanly(
                 at.button[idx].click()
                 at.run()
                 assert not at.exception, f"View 5 sandbox button {idx} crashed on minimal legacy DB: {at.exception}"
+
+
+def test_battery_replacements_up_to_5_and_rule6_7view_text() -> None:
+    """Verify Rule 6 says 7-view dashboard and Views 2/3/4 handle 5 battery replacements cleanly."""
+    from streamlit.testing.v1 import AppTest
+
+    import app
+
+    r6_df = app._build_rule6_disclosure_df()
+    st_role = r6_df.loc[r6_df["component"] == "streamlit", "role"].iloc[0]
+    assert "7-view" in st_role and "8-view" not in st_role
+
+    at = AppTest.from_file(str(PROJECT_DIR / "app.py"), default_timeout=25)
+    at.run()
+    assert not at.exception
+
+    # View 2: Battery Replacements Over Lifetime -> 5
+    at.sidebar.radio[0].set_value("2. Scenario lab")
+    at.run()
+    assert not at.exception
+    repl_radios_v2 = [r for r in at.radio if "Battery Replacements" in r.label]
+    assert repl_radios_v2, "Expected Battery Replacements radio in View 2"
+    repl_radios_v2[0].set_value(5)
+    at.run()
+    assert not at.exception
+
+    # View 3: Battery replacements selectbox -> 5
+    at.sidebar.radio[0].set_value("3. State map")
+    at.run()
+    assert not at.exception
+    map_repl_sb = [sb for sb in at.selectbox if sb.label == "Battery replacements"]
+    assert map_repl_sb, "Expected Battery replacements selectbox in View 3"
+    map_repl_sb[0].set_value(5)
+    at.run()
+    assert not at.exception
+
+    # View 4: Battery Replacements radio -> 5 (must render compact R1..R5 caption cleanly)
+    at.sidebar.radio[0].set_value("4. Break-even chart")
+    at.run()
+    assert not at.exception
+    repl_radios_v4 = [r for r in at.radio if "Battery Replacements" in r.label]
+    assert repl_radios_v4, "Expected Battery Replacements radio in View 4"
+    repl_radios_v4[0].set_value(5)
+    at.run()
+    assert not at.exception
+    assert any("R1–R5" in c.value for c in at.caption)

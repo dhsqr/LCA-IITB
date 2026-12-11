@@ -1768,11 +1768,12 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
         )
 
     for idx_r, r_km in enumerate(replacement_kms, start=1):
-        lbl = (
-            f"Repl. #{idx_r} (+{per_repl_jump_t:.2f} t)"
-            if len(replacement_kms) > 1
-            else f"Battery Repl. (+{per_repl_jump_t:.2f} t @ {r_km:,.0f} km)"
-        )
+        if len(replacement_kms) >= 3:
+            lbl = f"R{idx_r}"
+        elif len(replacement_kms) == 2:
+            lbl = f"Repl. #{idx_r} (+{per_repl_jump_t:.2f} t)"
+        else:
+            lbl = f"Battery Repl. (+{per_repl_jump_t:.2f} t @ {r_km:,.0f} km)"
         fig.add_vline(
             x=r_km,
             line_dash="dot",
@@ -1812,6 +1813,12 @@ def render_view_4_break_even(db: dict[str, pd.DataFrame]) -> None:
         height=540,
     )
     st.plotly_chart(fig, width="stretch")
+    if len(replacement_kms) >= 3:
+        st.caption(
+            f"Vertical dotted markers R1–R{len(replacement_kms)} show {len(replacement_kms)} "
+            f"spaced battery replacements (+{per_repl_jump_t:.2f} t CO₂e each, "
+            f"every {replacement_kms[0]:,.0f} km)."
+        )
 
     if be_km is None:
         st.error(
@@ -2209,7 +2216,7 @@ def _build_rule6_disclosure_df() -> pd.DataFrame:
             {"category": "Python Library", "component": "pandas", "version": pd.__version__, "licence": "BSD-3-Clause", "role": "CSV ingestion, validation, tabular processing & exports"},
             {"category": "Python Library", "component": "numpy", "version": np.__version__, "licence": "BSD-3-Clause", "role": "Vectorized Monte Carlo (n=1,000), CRN P(EV<ICE), Spearman & IQR/MAD auditing"},
             {"category": "Python Library", "component": "plotly", "version": plotly.__version__, "licence": "MIT", "role": "100% offline interactive visualizations"},
-            {"category": "Python Library", "component": "streamlit", "version": st.__version__, "licence": "Apache-2.0", "role": "8-view offline web dashboard"},
+            {"category": "Python Library", "component": "streamlit", "version": st.__version__, "licence": "Apache-2.0", "role": "7-view offline web dashboard"},
             {"category": "Python Library", "component": "pytest", "version": _pkg_version_safe("pytest"), "licence": "MIT", "role": "Automated sanity, DDL/FK, backwards-compat & AppTest verification"},
             {"category": "AI Tool (Round 1)", "component": "Google Gemini", "version": "2026", "licence": "Commercial Tool (Disclosed)", "role": "Illustrative conceptual diagrams (Figs. 1-5 in Round 1 report only; zero fabricated numbers)"},
             {"category": "AI Tool (Round 2)", "component": "Antigravity AI Coding Assistant", "version": "2026", "licence": "Commercial Tool (Disclosed)", "role": "Code scaffolding, schema validator, test suite & documentation assistance under Energy Spartans audit"},

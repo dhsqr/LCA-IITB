@@ -14,10 +14,10 @@ An open, transparent, **100% offline** India-specific automotive Life Cycle Asse
 | 1 | Prototype India-specific automotive LCA database | `data/*.csv` (11 open CSVs, 120 LCI rows + 7 benchmarks, 22 open sources) → `data/lca.db` (SQLite with PK/FK/CHECK DDL + `v_inventory_provenance` view) |
 | 2 | Database architecture & data-collection framework | `SCHEMA_CONTRACT.md`, `build_db.py`, and **View 5 → Live CSV Ingestion & IQR/MAD Quality Sandbox** |
 | 3 | Environmental impact calculation engine | `engine.py` (ICE, HEV, EV; Static & Dynamic 15-Yr Grid; GLAD JSON-LD) + `analysis.py` (Tornado, Monte Carlo, CRN `P(EV < ICE)`, Inverse Target Solver, PM E-DRIVE ROI) — **ZERO Streamlit imports** |
-| 4 | Web-based dashboard / visualisation platform | `app.py` (100% offline 8-view Streamlit dashboard, zero external CDN/tile dependencies) |
-| 5 | Methodology document | `METHODOLOGY.md` (also rendered inside View 8) |
-| 6 | Demonstration case study | `CASE_STUDY.md` (same-segment 4W SUV/HEV/EV + 2W across 18 states; also in View 8) |
-| 7 | Scalability roadmap + Round 1 → Round 2 walkthrough | `SCALABILITY_ROADMAP.md` (ICAT, MHI, CSIR-NEERI/UNEP GLAD, OEM/BRSR/CBAM; also in View 8) |
+| 4 | Web-based dashboard / visualisation platform | `app.py` (100% offline 7-view Streamlit dashboard, zero external CDN/tile dependencies) |
+| 5 | Methodology document | `METHODOLOGY.md` (standalone official deliverable + Competition Rule 6 in View 6 Export) |
+| 6 | Demonstration case study | `CASE_STUDY.md` (same-segment 4W SUV/HEV/EV + 2W across 18 states) |
+| 7 | Scalability roadmap + Round 1 → Round 2 walkthrough | `SCALABILITY_ROADMAP.md` (ICAT, MHI, CSIR-NEERI/UNEP GLAD, OEM/BRSR/CBAM) |
 
 ---
 
@@ -42,11 +42,12 @@ green_auto_india/
 ├── engine.py                 # Pure-Python LCA core (zero Streamlit imports) + GLAD/ILCD JSON-LD export
 ├── analysis.py               # Tornado, Monte Carlo, CRN P(EV<ICE), Spearman attribution, Target Solver & PM E-DRIVE ROI
 ├── validation.py             # Slide 12 Static 2025 vs. Dynamic 15-Year validation (reports pp for %)
-├── app.py                    # 8-view 100% offline Streamlit dashboard (6 spec views + Policy Studio + Docs)
+├── app.py                    # 7-view 100% offline Streamlit dashboard (6 spec views + Policy Studio)
 ├── test_engine.py            # Comprehensive pytest suite (sanity, DDL/FK, HEV, dynamic grid, CRN, backwards-compat, AppTest)
 ├── METHODOLOGY.md            # Official Deliverable #5
 ├── CASE_STUDY.md             # Official Deliverable #6
 ├── SCALABILITY_ROADMAP.md    # Official Deliverable #7 (incl. Round 1 -> Round 2 Evolution table)
+├── PITCH_DECK_OUTLINE.md     # 13-slide Finale Pitch Deck blueprint & 2.5-min offline demo video script
 ├── SCHEMA_CONTRACT.md        # Locked CSV schema contract with optional-column backwards compatibility
 ├── requirements.txt          # Python dependencies
 └── README.md                 # Quickstart, architecture, sources & Rule 6 disclosure
@@ -90,7 +91,6 @@ streamlit run app.py
 5. **5. Data explorer:** Searchable provenance table exposing secondary numeric audit columns (`td_loss`, `recycling_credit_factor`, `ttw_value`, `wtt_value`, `pack_energy_density_wh_per_kg`), Slide 12 Static vs. Dynamic benchmark validation, ±5% BOM Mass-Balance Audit, Open Sources Directory, and **Live CSV Ingestion & IQR/MAD Statistical Quality Sandbox**.
 6. **6. Export:** 1-click CSV exports for all views/slides, **Competition Rule 6 Disclosure CSV & Markdown**, and **GLAD / ILCD-aligned JSON-LD** dataset export.
 7. **7. Policy & Target Studio:** Analytical **Inverse Decarbonization Target Solver** (exact required Grid EF, MoS `G.S.R. 763(E)` Green Steel star tier, and Battery EF) + **MHI PM E-DRIVE Carbon-Abatement ROI Allocator** (`₹/tCO₂e` & `tCO₂e/₹ Cr` across states).
-8. **8. Docs, Case Study & Roadmap:** Built-in offline reader for `METHODOLOGY.md`, `CASE_STUDY.md`, `SCALABILITY_ROADMAP.md`, Round 1 → Round 2 Evolution Walkthrough, and Competition Rule 6 Disclosures.
 
 ---
 
@@ -104,7 +104,7 @@ streamlit run app.py
 | `pandas` | 3.1.2 | BSD-3-Clause | CSV ingestion, schema validation, tabular analytics & exports |
 | `numpy` | 2.5.5 | BSD-3-Clause | Vectorized Monte Carlo (`n = 1,000`), CRN `P(EV < ICE)`, Spearman attribution & IQR/MAD auditing |
 | `plotly` | 7.2.0 | MIT | Interactive 100% offline charts (stacked bars, tornado, break-even, state rankings/choropleth) |
-| `streamlit` | 1.68.0 | Apache-2.0 | 8-view local offline web dashboard |
+| `streamlit` | 1.68.0 | Apache-2.0 | 7-view local offline web dashboard |
 | `pytest` | 9.2.0 | MIT | Automated sanity, DDL/FK, backwards-compatibility & Streamlit `AppTest` verification |
 
 ### Open Datasets & Zero Proprietary Redistribution
@@ -113,4 +113,3 @@ All 22 sources in `data/sources.csv` are open/published Indian government, think
 ### AI Assistance Disclosure
 - **Round 1 Conceptual Diagrams (Figures 1–5 in Round 1 submission):** Google Gemini (illustrative architecture/conceptual diagrams only; no fabricated results).
 - **Round 2 Code Prototyping & Documentation Assistance:** AI coding assistant (Antigravity) used under Energy Spartans team supervision to scaffold Python modules, SQLite DDL/validators, analytical solvers, unit tests, and documentation. All LCA formulas, Indian policy citations, regulatory accuracy checks, and numerical results were audited and verified by Team Energy Spartans.
-# LCA---india-specific

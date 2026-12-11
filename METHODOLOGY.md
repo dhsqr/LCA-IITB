@@ -42,7 +42,7 @@ $$E_{\text{materials}} = \sum_{m \in \text{BOM}} m_i \cdot EF_i$$
 $$E_{\text{battery,init}} = C_{\text{kWh}} \cdot EF_{\text{batt}}, \qquad E_{\text{battery}} = E_{\text{battery,init}} \cdot (1 + r_{\text{repl}})$$
 
 - Supports **Local vs. Imported Battery Manufacturing** scenarios via `Params.battery_ef_override` (Imported East Asia `88 / 92 kg CO₂e/kWh`, Indian Gigafactory on Current Grid `105 kg CO₂e/kWh`, Indian Gigafactory on 50% RE `72 kg CO₂e/kWh`, Indian Gigafactory on 100% RE `45 kg CO₂e/kWh`).
-- Mid-life battery replacements ($r_{\text{repl}} \in \{0, 1, 2\}$) apply strictly to EV traction packs; HEV small packs (`1.5 kWh`) remain fixed at `1x` pack life so EV scenario sliders never distort reference HEVs.
+- Mid-life battery replacements ($r_{\text{repl}} \in \{0, 1, 2, 3, 4, 5\}$) apply strictly to EV traction packs; HEV small packs (`1.5 kWh`) remain fixed at `1x` pack life so EV scenario sliders never distort reference HEVs.
 
 ### Stage 4: Inbound & Outbound Logistics ($E_{\text{logistics}}$)
 - Weighted Indian road, rail, and coastal freight (`kg CO₂e/tonne-km`, India GHG Program) across both inbound raw materials + battery packs (including replacement packs!) and outbound finished vehicle delivery:
